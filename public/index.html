@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nomi</title>
+<link rel="icon" href="/white.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/icons.js"></script>
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<aside>
+<div class="brand"><span class="mark"></span>Nomi<button id="collapse" title="Close sidebar"><i data-lucide="panel-left"></i></button></div>
+<button id="fresh"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
+<button id="search"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
+<button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
+<h4>Recent chats</h4>
+<nav></nav>
+<button id="settings"><i data-lucide="settings"></i>Settings</button>
+<div class="profile"><b id="avatar"></b><div><strong id="account"></strong><small>Local profile</small></div></div>
+</aside>
+<div id="shade"></div>
+<main>
+<header>
+<button id="expand" title="Open sidebar"><i data-lucide="panel-left"></i></button>
+<button id="model"><span> Nomi Demo </span><i data-lucide="chevron-down"></i></button>
+<button id="theme" title="Switch theme"></button>
+<button id="more" title="Chat options"><i data-lucide="ellipsis"></i></button>
+</header>
+<div id="log" role="log"></div>
+<section>
+<div id="intro">
+<div class="art"><svg viewBox="0 0 780 140" aria-hidden="true"></svg><span class="mark"></span></div>
+<h1>How can I help you today?</h1>
+</div>
+<div id="composer">
+<div id="attachment" hidden></div>
+<textarea rows="1" placeholder="Ask Nomi anything..." aria-label="Message Nomi"></textarea>
+<div class="tools">
+<input type="file" id="file" accept=".txt,.md,.csv" hidden>
+<button id="add" title="Attach text file"><i data-lucide="plus"></i></button>
+<button id="tool" title="Prompt tools"><i data-lucide="sliders-horizontal"></i>Tools</button>
+<button id="mic" title="Dictate message"><i data-lucide="mic"></i></button>
+<button id="action"></button>
+</div>
+</div>
+<div id="ideas">
+<button><i data-lucide="book-open"></i>Study plan</button>
+<button><i data-lucide="file-text"></i>Summarize</button>
+<button><i data-lucide="lightbulb"></i>Brainstorm</button>
+<button><i data-lucide="code-xml"></i>Code</button>
+</div>
+</section>
+<footer>Nomi can make mistakes. Check important information.</footer>
+</main>
+<dialog></dialog>
+<div id="notice" hidden role="status"></div>
+</body></html>
