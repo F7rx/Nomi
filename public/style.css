@@ -83,3 +83,31 @@ section{padding-bottom:3vh}
 footer{font-size:10px}
 }
 @media(max-height:620px){.art,#ideas{display:none}section{padding:0}h1{margin:8px 0 18px}}
+#theme{margin-left:0}
+#private{margin-left:auto}
+#state,#clock{font-size:12px;color:var(--mid)}
+#state{margin:0}
+#clock{border:1px solid var(--line)}
+#attachment{display:flex;align-items:center;gap:8px;margin:0 6px 12px;overflow-wrap:anywhere}
+#attachment img{max-width:105px;max-height:80px;border-radius:9px}
+#attachment button{background:var(--hover);font-size:12px}
+article div:not(.bar){display:block;font-size:inherit;margin:0}
+article.user button{font-size:11px;margin-left:auto;min-height:20px}
+article .bar{flex-wrap:wrap}
+.markdown{white-space:normal;line-height:1.65;overflow-wrap:anywhere;overflow-x:auto}
+.markdown h1{text-align:left;font-size:24px;margin:16px 0}
+.markdown pre{overflow:auto;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--side)}
+.markdown pre button{width:auto;font:12px Inter;margin-left:auto}
+.markdown table{border-collapse:collapse}
+.markdown td,.markdown th{padding:6px;border:1px solid var(--line)}
+.hljs-keyword,.hljs-title{font-weight:bold}
+.hljs-string,.hljs-comment{color:var(--dim);font-style:italic}
+dialog.wide{width:min(850px,95vw)}
+dialog .entry{margin:12px 0;padding:15px;background:var(--side);border-radius:14px;width:100%;overflow-wrap:anywhere;white-space:pre-wrap}
+.entry>div{display:flex;flex-wrap:wrap;gap:6px}
+.entry button{font-size:12px;width:auto;padding:8px;color:var(--mid)}
+.entry p{max-height:155px;overflow:auto}
+dialog select{padding:8px;background:var(--side);border:1px solid var(--line);border-radius:8px;color:inherit}
+dialog input{accent-color:var(--ink);margin-top:6px}
+@media(max-width:600px){header{flex-wrap:wrap;height:auto;min-height:58px}#model{font-size:13px;padding:4px}#state{font-size:10px}.profile{padding:10px}aside{overflow-y:auto}aside nav{min-height:60px}}
+@media print{aside,header,main>section,footer,button,#notice,#shade,dialog{display:none!important}body,main,#log{display:block!important;width:100%;height:auto;overflow:visible!important;background:white;color:black}body{--ink:black;--bg:white;--side:white;--hover:white;--logo:url(/black.png)}pre{white-space:pre-wrap}}

@@ -7,6 +7,8 @@
 <link rel="icon" href="/white.png">
 <link rel="stylesheet" href="/style.css">
 <script src="/icons.js"></script>
+<script src="/purify.js"></script>
+<script src="/highlight.js"></script>
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -15,6 +17,8 @@
 <button id="fresh"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
 <button id="search"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
 <button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
+<button id="study"><i data-lucide="graduation-cap"></i>Study desk</button>
+<button id="library"><i data-lucide="library"></i>Library</button>
 <h4>Recent chats</h4>
 <nav></nav>
 <button id="settings"><i data-lucide="settings"></i>Settings</button>
@@ -25,6 +29,9 @@
 <header>
 <button id="expand" title="Open sidebar"><i data-lucide="panel-left"></i></button>
 <button id="model"><span> Nomi Demo </span><i data-lucide="chevron-down"></i></button>
+<small id="state" role="status"></small>
+<button id="clock" hidden></button>
+<button id="private" title="Start temporary chat"><i data-lucide="message-circle-dashed"></i></button>
 <button id="theme" title="Switch theme"></button>
 <button id="more" title="Chat options"><i data-lucide="ellipsis"></i></button>
 </header>
@@ -38,7 +45,8 @@
 <div id="attachment" hidden></div>
 <textarea rows="1" placeholder="Ask Nomi anything..." aria-label="Message Nomi"></textarea>
 <div class="tools">
-<input type="file" id="file" accept=".txt,.md,.csv" hidden>
+<input type="file" id="file" accept=".txt,.md,.csv,.pdf,.docx,.pptx,image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="import" accept=".txt,.md,.csv,.pdf,.docx,.pptx" hidden>
 <button id="add" title="Attach text file"><i data-lucide="plus"></i></button>
 <button id="tool" title="Prompt tools"><i data-lucide="sliders-horizontal"></i>Tools</button>
 <button id="mic" title="Dictate message"><i data-lucide="mic"></i></button>
