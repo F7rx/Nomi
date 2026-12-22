@@ -8,6 +8,7 @@ import {join} from 'node:path'
 import {createInterface} from 'node:readline/promises'
 import assert from 'node:assert/strict'
 
+import {settings} from '../providers.mjs'
 async function free(port){
   const server=createServer()
   server.listen(port,'127.0.0.1')
@@ -20,7 +21,7 @@ const port=process.argv.includes('--once')?13229:13220
 async function attach(){
   const origin='http://127.0.0.1:3212'
   const ui='http://127.0.0.1:'+port
-  const model='nomi-qwen3.5:9b'
+  const model=settings().preferred||'nomi-qwen3.5:9b'
   const probe=await fetch(origin+'/api/tags',{redirect:'error',signal:AbortSignal.timeout(3500)})
   if(probe.status!==401)throw Error('Port 3212 is occupied by an unrecognized service. Close it and retry.')
   const {NOMI_BRIDGE_KEY:key}=parseEnv(readFileSync('nomi-pair.env','utf8'))
@@ -38,14 +39,14 @@ async function attach(){
     if(!health.models?.includes(model))throw Error('Desktop model unavailable. Wait for Desktop ready and check the pairing file.')
     assert.equal((await check('/config').then(r=>r.json())).pcTest,true)
     for(const path of ['/test','/','/present','/app.js','/live.js','/wake.js'])assert.equal((await check(path)).status,200,path)
-    console.log('Using the running Nomi 9B desktop host. Test history is separate.')
+    console.log('Using the running Nomi desktop host. Test history is separate.')
     if(process.argv.includes('--once')){
       const r=await fetch(ui+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'pc-check',temporary:true,spoken:true,messages:[{role:'user',content:'What is 18 plus 24? Reply with the number only.'}]}),signal:AbortSignal.timeout(170000)})
       assert.equal(r.status,200)
       const parts=(await r.text()).trim().split('\n').map(line=>JSON.parse(line))
       assert.equal(parts.at(-1).done,true)
       assert.match(parts.map(p=>p.message?.content||'').join(''),/\b42\b/)
-      console.log('9B generation and streaming passed. Answer 42.')
+      console.log('Model generation and streaming passed. Answer 42.')
       if((await (await check('/config')).json()).kokoro){
         const answer=parts.map(p=>p.message?.content||'').join('').trim()
         for(const voice of ['af_heart','af_bella','am_michael']){

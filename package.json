@@ -4,7 +4,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test remote/*.test.mjs campus/test/*.test.mjs",
-    "start": "node remote/rehearse.mjs --open"
+    "start": "node remote/rehearse.mjs --open",
+    "present": "node remote/rehearse.mjs --open --present",
+    "hybrid": "node server.js --classic --hybrid",
+    "verify": "node remote/verify-student.mjs",
+    "samples": "node tools/samples.mjs",
+    "check:release": "node tools/check-release.mjs"
   },
   "dependencies": {
     "@azure/msal-browser": "^4.30.0",

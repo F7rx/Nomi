@@ -30,8 +30,8 @@ for(const warm of [false,true]){
   await once(ws,'open')
   const closed=once(ws,'close')
   if(warm){
-   await wait(async()=>{const h=await fetch(base+'/health').then(r=>r.json());return !h.warming&&h.models?.includes('nomi-qwen3.5:9b')},205)
-   console.log('9B warmed')
+   await wait(async()=>{const h=await fetch(base+'/health').then(r=>r.json());return !h.warming&&h.models?.includes((await fetch(base+'/config').then(r=>r.json())).model)},205)
+   console.log('Model warmed')
    const res=await fetch(base+'/prepare-services',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
    assert.equal((await res.json()).ready,true)
    console.log('n8n ready')

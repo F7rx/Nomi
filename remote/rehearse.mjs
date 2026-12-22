@@ -38,6 +38,8 @@ async function serve(opts,port=0){
   await once(s,'listening')
   return 'http://127.0.0.1:'+s.address().port
 }
+const presenting=process.argv.includes('--present')
+if(presenting)Object.assign(process.env,{NOMI_DB:':memory:',MS_CLIENT_ID:'',SCHOOL_EMAIL:''})
 const hosting=process.argv.includes('--desktop')
 const testing=process.argv.includes('--test-pc')
 const interactive=hosting||testing||process.argv.includes('--open')
@@ -142,7 +144,14 @@ try{
   }else assert.equal((await fetch(ui+'/chats')).status,404)
   assert.equal((await get(ui+'/config')).model,model)
   console.log(classic?'Nomi classic interface and local history ready.':'Nomi text interface and history isolation passed.')
-  const target=testing?ui+'/test':ui
+  const target=testing?ui+'/test':presenting?ui+'/present':ui
+  if(presenting){
+    if(!(await get(ui+'/config')).services)throw Error('Run Setup-Nomi.cmd to install campus services before presenting.')
+    console.log('Preparing the local n8n workflow…')
+    const ready=await fetch(ui+'/prepare-services',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(150000)})
+    if(!ready.ok)throw Error('Campus workflow failed to start. Close other Nomi sessions and check ports 5689 and 13221.')
+    console.log('n8n is ready. Temporary presentation at '+target)
+  }
   if(testing){
     assert.equal((await fetch(target)).status,200)
     assert.equal((await get(ui+'/config')).pcTest,true)

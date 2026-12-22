@@ -145,3 +145,5 @@ dialog:has(> .pipe-desk)::backdrop{background:#0006;backdrop-filter:blur(3px)}
   @keyframes pipe-enter{from{transform:translateY(5px);opacity:0}}
   @keyframes pipe-fill{from{transform:scaleX(0)}}
 }
+.pipe-export{flex-wrap:wrap;justify-content:flex-start}
+.pipe-export small,.pipe-export textarea{flex:1 0 100%;min-width:0}

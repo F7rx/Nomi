@@ -104,7 +104,7 @@ sealed class Nomi : Form {
         menu.Items.Add("Turn off Nomi",null,(sender,e)=>Shutdown());
         tray.Icon=Icon; tray.ContextMenuStrip=menu;
         tray.MouseClick+=(sender,e)=>{ if(e.Button==MouseButtons.Left) Reveal(); };
-        Status("Starting Nomi","Checking your local 9B model.");
+        Status("Starting Nomi","Checking your local model.");
         var handle=Handle;
         var info=new ProcessStartInfo("node.exe","remote\\rehearse.mjs --open --no-browser --tray");
         info.WorkingDirectory=root; info.CreateNoWindow=true; info.UseShellExecute=false;
@@ -163,7 +163,7 @@ sealed class Nomi : Form {
             Status("Loading the model","The chat is open. You can type while it loads.");
             if(!background) OpenChat();
         } else if(line.StartsWith("NOMI_READY=")) {
-            Status("Nomi is running","Qwen 3.5 9B  /  "+line.Substring(11)+"  /  Local");
+            Status("Nomi is running","Ollama  /  "+line.Substring(11)+"  /  Local");
         }
     }
 }

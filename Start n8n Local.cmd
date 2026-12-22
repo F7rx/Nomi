@@ -1,5 +1,7 @@
 @echo off
 setlocal
+echo This separate n8n instance is for optional Telegram automations.
+echo For the campus webhook, use Start Nomi.cmd and select Campus desk instead.
 cd /d "%~dp0"
 set "N8N_LISTEN_ADDRESS=127.0.0.1"
 set "N8N_HOST=localhost"
@@ -16,7 +18,7 @@ set "N8N_LICENSE_ACTIVATION_KEY="
 if not exist "%N8N_USER_FOLDER%" mkdir "%N8N_USER_FOLDER%"
 where n8n.cmd >nul 2>nul
 if errorlevel 1 (
-  echo n8n is missing. See FIRST-RUN.md for the free local installation.
+  echo n8n is missing. The campus workflow runs from Start Nomi.cmd.
   pause
   exit /b 1
 )

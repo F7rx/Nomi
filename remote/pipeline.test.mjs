@@ -67,3 +67,23 @@ test('Feedback export only allows known check IDs and manual ratings',()=>{
   assert.equal(rows.find(row=>row.id==='quote').result,'untested')
   assert.doesNotMatch(JSON.stringify(rows),/private text|unexpected|prompts|metrics/)
 })
+
+test('download contains the rating sheet as JSON with no user content',async()=>{
+ const {download}=await import('../public/pipeline.js')
+ const before=globalThis.document
+ let artifact,removed=false
+ const link={click(){artifact={name:this.download,data:fetch(this.href).then(r=>r.json())}},remove(){removed=true}}
+ globalThis.document={body:{append(){}},createElement(tag){assert.equal(tag,'a');return link}}
+ try{
+   download(new Map([['pickup','pass'],['order','retry'],['secret','never export']]))
+   assert.equal(artifact.name,'nomi-campus-checks.json')
+   const data=await artifact.data
+   assert.equal(data.length,7)
+   assert.equal(data.find(c=>c.id==='order').result,'retry')
+   assert.equal(data.find(c=>c.id==='pickup').result,'pass')
+   assert.ok(removed&&!JSON.stringify(data).includes('secret'))
+ }finally{
+   if(before)globalThis.document=before
+   else delete globalThis.document
+ }
+})

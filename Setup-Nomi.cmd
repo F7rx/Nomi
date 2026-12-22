@@ -14,7 +14,7 @@ node automation.mjs || goto suberror
 node prime.mjs || goto suberror
 popd
 call npm.cmd test || goto error
-echo Setup complete. Start Nomi.cmd uses the local 9B model. See README.md for import and laptop setup.
+echo Setup complete. See README.md for the Ollama model and Gemini options.
 pause
 exit /b 0
 :nodeError

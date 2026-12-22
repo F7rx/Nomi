@@ -28,13 +28,15 @@ export function feedback(results){
     return {id,title,result:value==='pass'||value==='retry'?value:'untested'}
   })
 }
-function download(results){
+export function download(results){
   const blob=new Blob([JSON.stringify(feedback(results),null,2)],{type:'application/json'})
   const link=document.createElement('a')
   link.download='nomi-campus-checks.json'
   link.href=URL.createObjectURL(blob)
+  document.body.append(link)
   link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  link.remove()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000).unref?.()
 }
 
 const measured=value=>Number.isFinite(value)&&value>=0
@@ -105,13 +107,32 @@ function drawTests(panel,results,selected,draft){
   const actions=add(panel,'div','','pipe-export')
   const save=button(actions,'Export results',()=>download(results),'download')
   save.title='Download the checklist as JSON'
-  add(actions,'small','Ratings stay in this tab. The file includes only check names and ratings.')
+  const copy=button(actions,'Copy report',async()=>{
+    const text=feedback(results).map(({title,result})=>title+' — '+result).join('\n')
+    try{
+      await navigator.clipboard.writeText(text)
+      report.hidden=true
+      note.textContent='Copied all seven ratings. Paste them into your feedback.'
+    }catch{
+      report.hidden=false
+      report.value=text
+      report.select()
+      note.textContent='Select the report and copy it with Ctrl+C.'
+    }
+  },'copy')
+  const note=add(actions,'small','Ratings stay in this tab. The file includes only check names and ratings.')
+  note.setAttribute('role','status')
+  const report=add(actions,'textarea')
+  report.setAttribute('aria-label','Feedback report')
+  report.readOnly=report.hidden=true
   const refresh=[]
   function reflect(){
     const passed=[...results.values()].filter(v=>v==='pass').length
     const retry=results.size-passed
     title.textContent=passed+' of '+scenarios.length+' passed'+(retry?' · '+retry+' to retry':'')
-    save.disabled=!results.size
+    save.disabled=copy.disabled=!results.size
+    report.hidden=true
+    note.textContent='Ratings stay in this tab. The file includes only check names and ratings.'
     for(const update of refresh)update()
   }
   for(const {id,title,icon:symbol,prompts,check} of scenarios){
