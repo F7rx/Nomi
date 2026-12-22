@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {pipeline, env} from '@huggingface/transformers'
 import {KokoroTTS} from 'kokoro-js'
 import {fileURLToPath} from 'node:url'
-import {readFileSync} from 'node:fs'
+import {readFileSync,statSync} from 'node:fs'
 env.allowRemoteModels=false
 env.useFSCache=false
 env.localModelPath=fileURLToPath(new URL('./weights/',import.meta.url))
@@ -15,7 +15,7 @@ export const chunks=['collection','printing','support','study','revision'].flatM
   })
 })
 const options={dtype:'q8',device:'cpu',session_options:{intraOpNumThreads:4}}
-let index,recognizer,speaker
+let index,speaker
 let encoder
 export async function embed(text){
   encoder??=pipeline('feature-extraction','encoder',options)
@@ -32,10 +32,29 @@ async function buildIndex(){
   }
 }
 export async function retrieve(text,topic){index??=buildIndex();return (await index)(text,topic)}
-export async function transcribe(pcm){
-  recognizer??=pipeline('automatic-speech-recognition','speech',options)
-  const samples=Float32Array.from(new Int16Array(pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.length)),v=>v/32768)
-  const result=await (await recognizer)(samples,{max_new_tokens:96})
+// Only public model IDs cross the HTTP boundary. Directory names stay server-side.
+const speechPaths=new Map([['base.en','speech'],['tiny.en','speech-tiny']])
+const recognizers=new Map()
+export function speechModels(){
+  const files=['config.json','tokenizer.json','tokenizer_config.json','generation_config.json',
+    'preprocessor_config.json','onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_quantized.onnx']
+  return [...speechPaths.keys()].filter(key=>files.every(file=>{
+    const path=new URL('./weights/'+speechPaths.get(key)+'/'+file,import.meta.url)
+    return statSync(path,{throwIfNoEntry:false})?.size>=(file.endsWith('.onnx')?1000000:2)
+  }))
+}
+export async function transcribe(pcm,model='base.en'){
+  if(!speechPaths.has(model))throw Error('Unknown speech model')
+  if(!pcm?.byteLength||pcm.byteLength%2||pcm.byteLength>1000000)throw Error('Expected 16 kHz mono PCM16')
+  if(!recognizers.has(model)){
+    if(!speechModels().includes(model))throw Error('Speech model is not installed')
+    const load=pipeline('automatic-speech-recognition',speechPaths.get(model),options)
+      .catch(error=>{recognizers.delete(model);throw error})
+    recognizers.set(model,load)
+  }
+  const data=pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.byteLength)
+  const samples=Float32Array.from(new Int16Array(data),v=>v/32768)
+  const result=await (await recognizers.get(model))(samples,{max_new_tokens:160})
   return result.text.trim()
 }
 export function clean(text){

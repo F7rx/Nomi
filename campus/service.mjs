@@ -57,15 +57,19 @@ export async function ready(){
  if(!starting)starting=launch().catch(async e=>{await closeServices();throw e})
  return starting
 }
-export async function run(input,origin,model,signal){
+export async function run(input,origin,model,signal,chat){
+ signal.throwIfAborted()
  await ready()
  signal.throwIfAborted()
  if(jobs.size>=3)throw Error('Busy')
  const ticket=randomUUID(),t=performance.now()
- const job={...input,ticket,stage:'retrieve',signal,origin,model}
+ // The provider callback stays in this process. Neither provider credentials nor
+ // configuration are serialized to n8n or accepted from a stage request.
+ const deadline=AbortSignal.any([signal,AbortSignal.timeout(115000)])
+ const job={...input,ticket,stage:'retrieve',signal:deadline,origin,model,chat}
  jobs.set(ticket,job)
  try{
-  const res=await fetch(webhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,text:input.text}),signal:AbortSignal.any([signal,AbortSignal.timeout(115000)]),redirect:'error'})
+  const res=await fetch(webhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,text:input.text}),signal:deadline,redirect:'error'})
   if(!res.ok)throw Error('Webhook failed')
   const reply=await res.json()
   if(reply.ticket!==ticket||job.stage!==null||!job.done||reply.answer!==job.done.result.answer)throw Error('Unverified reply')

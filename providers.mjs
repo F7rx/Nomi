@@ -1,0 +1,87 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+
+export function settings(env=process.env, path=new URL('./.env',import.meta.url)){
+  const local=existsSync(path)?parseEnv(readFileSync(path,'utf8')):{}
+  const value=k=>(env[k]??local[k]??'').trim()
+  const gemini=value('GEMINI_MODEL')||'gemini-3.6-flash'
+  const key=value('GEMINI_API_KEY')
+  return {
+    preferred:value('OLLAMA_MODEL'),store:value('OLLAMA_MODELS'),
+    gemini:/^gemini-[a-z0-9.-]{1,64}$/.test(gemini)?gemini:null,
+    key:/^[!-~]{10,256}$/.test(key)?key:''
+  }
+}
+export function childEnvironment(env){
+  const {GEMINI_API_KEY,GOOGLE_API_KEY,...safe}=env
+  return safe
+}
+export function localModels(models){
+  return [...new Set(models.filter(m=>m?.name&&!m.remote_host&&!m.remote_model&&
+    !/(?:-cloud|:cloud)$|embed|\bbert\b|rerank/i.test(m.name)).map(m=>m.name))]
+}
+export function chooseLocal(models,preferred){
+  const names=localModels(models)
+  const name=preferred|| (names.includes('nomi-qwen3.5:9b')?'nomi-qwen3.5:9b':names[0])
+  if(!names.includes(name))throw Error('Local chat model unavailable. Pull an Ollama text model and check OLLAMA_MODEL in .env.')
+  return {name,names:[name,...names.filter(n=>n!==name)]}
+}
+
+// Cloud receives a single confirmed question and, on desk turns, only the
+// fictional guide excerpts and bounded numeric quote state. No saved chat,
+// uploaded documents, raw audio, calendar, notes or model-generated history.
+export function cloudInput(body,desk){
+  const text=body.messages.at(-1)?.content
+  let input=text, question=text
+  if(desk){
+    const {question:q,passages,previous}=JSON.parse(text)
+    question=q
+    const quote=previous?.findLast(h=>h.quote)?.quote
+    const safeQuote=Number.isInteger(quote?.sides)&&quote.sides>=1&&quote.sides<=1000&&['mono','colour'].includes(quote.ink)
+      ?{sides:quote.sides,ink:quote.ink}:undefined
+    input=JSON.stringify({question,passages,previous:safeQuote?[{quote:safeQuote}]:[]})
+  }
+  if(typeof question!=='string'||!question.trim()||question.length>1200||
+     /@|https?:|\b(?:password|passcode|secret|api[ _-]?key|medical|diagnosis|bank|iban|credit card|ssn|student id|passport)\b|(?:\d[\s().+-]*){7,}/i.test(question))
+    throw Error('Keep this request local')
+  const system_instruction=desk?body.messages[0].content:
+    'You are Nomi, a student assistant. Reply concisely in the language of this question. No tools or private records are available.'
+  return {system_instruction,input}
+}
+const endpoint='https://generativelanguage.googleapis.com/v1beta/interactions'
+export async function geminiChat(config,body,signal,{desk=false,request=fetch,fallback=false}={}){
+  if(!config.key||!config.gemini)throw Error('Gemini unavailable')
+  const data=cloudInput(body,desk)
+  const response=await request(endpoint,{
+    method:'POST',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(25000)]),
+    headers:{'Content-Type':'application/json','x-goog-api-key':config.key,'Api-Revision':'2026-05-20'},
+    body:JSON.stringify({model:config.gemini,store:false,...data})
+  })
+  if(!response.ok)throw Error('Gemini unavailable')
+  const result=await response.json()
+  const output=result.steps?.findLast(s=>s.type==='model_output')
+  const content=output?.content?.filter(p=>p.type==='text').map(p=>p.text).join('').trim()
+  if(!content||result.status&&result.status!=='completed')throw Error('Incomplete cloud response')
+  return {message:{role:'assistant',content},model:config.gemini,provider:'Gemini',fallback,done:true}
+}
+export async function reply({config,mode='local',origin,body,signal,desk=false,request=fetch}){
+  const cloud=fallback=>geminiChat(config,body,signal,{desk,request,fallback})
+  if(mode==='gemini')return cloud(false)
+  if(!['backup','local'].includes(mode))throw Error('Invalid model mode')
+  try{
+    const r=await request(origin+'/api/chat',{
+      method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
+      signal:mode==='backup'?AbortSignal.any([signal,AbortSignal.timeout(55000)]):signal,
+      body:JSON.stringify(body)
+    })
+    if(!r.ok)throw Error('Local model unavailable')
+    if(body.stream)return r
+    const data=await r.json()
+    if(!data.message?.content?.trim())throw Error('Empty reply')
+    return {...data,provider:'Ollama',model:body.model,fallback:false}
+  }catch(e){
+    // Never replay an interrupted turn or a partially presented stream.
+    if(mode!=='backup'||signal.aborted)throw e
+    return cloud(true)
+  }
+}

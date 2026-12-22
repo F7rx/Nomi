@@ -3,6 +3,14 @@ import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {timingSafeEqual} from 'node:crypto'
 
+// Only the desk planner's fixed schema is permitted through the bridge.
+// Client-supplied schemas or URLs are never forwarded.
+const planFormat={
+  type:'object',properties:{
+    action:{type:'string',enum:['policy','quote','lookup','staff','plan','unknown']},
+    source:{type:'string',maxLength:24}
+  },required:['action'],additionalProperties:false
+}
 export function remote(url){
   const u=new URL(url)
   if(u.protocol!=='https:'||!u.hostname.endsWith('.ts.net')||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('Expected a private Tailscale Serve HTTPS origin')
@@ -40,7 +48,7 @@ export function bridge({desktop,origin,key,models,request=fetch}){
           body=JSON.stringify({model:data.model,input:data.input})
         }else{
           if(!Array.isArray(data.messages)||!data.messages.length||data.messages.some(m=>!['system','user','assistant'].includes(m?.role)||typeof m.content!=='string'||(m.images!==undefined&&(!Array.isArray(m.images)||m.images.some(i=>typeof i!=='string')))))return fail(400)
-          body=JSON.stringify({model:data.model,messages:data.messages.map(({role,content,images})=>({role,content,images})),stream:data.stream!==false,think:false,options:{...(desktop&&process.env.NOMI_CPU==='1'?{num_gpu:0}:{}),...(data.stream===false&&data.options?.num_predict===64?{temperature:0}:{}),num_ctx:4096,num_predict:[24,64,160,256,512].includes(data.options?.num_predict)?data.options.num_predict:1024}})
+          body=JSON.stringify({model:data.model,messages:data.messages.map(({role,content,images})=>({role,content,images})),stream:data.stream!==false,think:false,...(data.stream===false&&data.options?.num_predict===64?{format:planFormat}:{}),options:{...(desktop&&process.env.NOMI_CPU==='1'?{num_gpu:0}:{}),...(data.stream===false&&data.options?.num_predict===64?{temperature:0}:{}),num_ctx:4096,num_predict:[24,64,160,256,512].includes(data.options?.num_predict)?data.options.num_predict:1024}})
         }
       }
       const headers={'Content-Type':'application/json'}

@@ -5,6 +5,7 @@ import {spawn,execFileSync} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
+import {settings,childEnvironment,chooseLocal} from '../providers.mjs'
 import {bridge} from './bridge.mjs'
 import {execute} from './telegram.mjs'
 import {performance} from 'node:perf_hooks'
@@ -75,6 +76,8 @@ async function stopChild(child){
   await Promise.race([ended,sleep(3500,null,{ref:false})])
   if(child.exitCode===null&&child.signalCode===null)throw Error('Child did not exit: '+child.pid)
 }
+const options=settings()
+if(options.store)process.env.OLLAMA_MODELS=options.store
 const modelStore=fileURLToPath(new URL('../models/',import.meta.url))
 if(process.argv.includes('--cpu'))process.env.NOMI_CPU='1'
 if(interactive&&process.platform==='win32'&&!process.env.NOMI_CPU){
@@ -85,9 +88,9 @@ if(interactive&&process.platform==='win32'&&!process.env.NOMI_CPU){
 }
 if(process.env.NOMI_CPU==='1'){
   process.env.CUDA_VISIBLE_DEVICES='-1'
-  console.log('Using the same local 9B model on CPU. For GPU acceleration, free the GPU and restart Nomi.')
+  console.log('Using the local model on CPU. For GPU acceleration, free the GPU and restart Nomi.')
 }
-const service=spawn('ollama',['serve'],{windowsHide:true,env:{...process.env, ...(!process.env.OLLAMA_MODELS&&existsSync(join(modelStore,'manifests'))?{OLLAMA_MODELS:modelStore}:{}),OLLAMA_HOST:address,OLLAMA_NO_CLOUD:'1',OLLAMA_NOPRUNE:'1',OLLAMA_NUM_PARALLEL:'1',OLLAMA_KEEP_ALIVE:interactive?'30m':'2m'},stdio:['ignore','pipe','pipe']})
+const service=spawn('ollama',['serve'],{windowsHide:true,env:{...childEnvironment(process.env), ...(!process.env.OLLAMA_MODELS&&existsSync(join(modelStore,'manifests'))?{OLLAMA_MODELS:modelStore}:{}),OLLAMA_HOST:address,OLLAMA_NO_CLOUD:'1',OLLAMA_NOPRUNE:'1',OLLAMA_NUM_PARALLEL:'1',OLLAMA_KEEP_ALIVE:interactive?'30m':'2m'},stdio:['ignore','pipe','pipe']})
 let spawnError
 service.on('error',err=>{spawnError=err})
 let logs=''
@@ -113,19 +116,19 @@ try{
   }
   console.log('Ollama is starting. Checking the local model and GPU…')
   const {models}=await get(base+'/api/tags')
-  const name='nomi-qwen3.5:9b'
+  const {name,names}=chooseLocal(models,options.preferred)
   const selected=models.find(m=>m.name===name)
-  if(!selected||selected.remote_host||selected.remote_model)throw Error('Missing nomi-qwen3.5:9b in the local Ollama store. See README.md for the model import command.')
+  if(!selected||selected.remote_host||selected.remote_model)throw Error('Missing local model in the local Ollama store. See README.md for the model import command.')
   model=name
-  const config={key:hosting?process.env.NOMI_BRIDGE_KEY:randomBytes(32).toString('hex'),models:[model]}
+  const config={key:hosting?process.env.NOMI_BRIDGE_KEY:randomBytes(32).toString('hex'),models:hosting?[model]:names}
   const desktop=await serve({...config,desktop:true,origin:base},hosting?3212:0)
   const laptop=await serve({...config,desktop:false,origin:desktop})
   assert.equal((await fetch(desktop+'/api/tags')).status,401)
-  assert.deepEqual((await get(laptop+'/api/tags')).models,[{name:model}])
+  assert.deepEqual((await get(laptop+'/api/tags')).models.map(m=>m.name).sort(),[...config.models].sort())
   console.log('Local-only model',model,selected.size,'bytes. Gateway checks passed.')
   const uiPort=await availablePort(testing?13220:13219)
   const classic=!hosting&&(interactive||process.argv.includes('--check-only'))&&!process.argv.includes('--text-only')
-  app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_WARMING:'1',PORT:String(uiPort),OLLAMA_MODEL:model,OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
+  app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_LOCAL_MODELS:JSON.stringify(config.models),NOMI_WARMING:'1',PORT:String(uiPort),OLLAMA_MODEL:model,OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
   await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Could not start Nomi')})])
   const ui='http://127.0.0.1:'+uiPort
   assert.equal((await fetch(ui+'/')).status,200)
@@ -182,7 +185,7 @@ try{
       assert.ok(done&&first&&answer.trim(),'Missing final or visible response')
       const totalMs=Math.round(performance.now()-start)
       const proc=(await get(base+'/api/ps')).models.find(m=>m.name===model)
-      assert.ok(proc&&proc.digest===selected.digest,'Ollama did not confirm the selected 9B model')
+      assert.ok(proc&&proc.digest===selected.digest,'Ollama did not confirm the selected model')
       if(proc.size_vram>0)device=proc.size_vram>=proc.size?'GPU':'GPU + CPU'
       console.log(JSON.stringify({answer,firstMs:Math.round(first-start),totalMs,tokensPerSecond:Math.round(done.eval_count*1e10/done.eval_duration)/10,loadedMiB:Math.round(proc?.size/1048576),gpuMiB:Math.round(proc?.size_vram/1048576)}))
     }

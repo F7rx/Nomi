@@ -42,7 +42,7 @@
     },
     {
       "id": "c0da41ee-9010-4a9d-8022-9613bb0fd072",
-      "name": "Qwen 3.5 via local Ollama",
+      "name": "Choose action with model or policy gate",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -117,14 +117,14 @@
       "main": [
         [
           {
-            "node": "Qwen 3.5 via local Ollama",
+            "node": "Choose action with model or policy gate",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Qwen 3.5 via local Ollama": {
+    "Choose action with model or policy gate": {
       "main": [
         [
           {

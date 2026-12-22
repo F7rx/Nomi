@@ -8,8 +8,9 @@ import {createHash} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
 const cli=resolve('workflow-engine/node_modules/n8n/bin/n8n')
+import {childEnvironment} from '../providers.mjs'
 const env={
- ...process.env,
+ ...childEnvironment(process.env),
  N8N_PYTHON_ENABLED:'false',
  NODE_OPTIONS:(process.env.NODE_OPTIONS||'')+' --require "'+resolve('Local-Only.cjs').replaceAll('\\','/')+'"',
  N8N_DYNAMIC_BANNERS_ENABLED:'false',

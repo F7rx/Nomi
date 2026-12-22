@@ -1,14 +1,37 @@
-node_modules/
-/data/
+# Machine-only configuration and credentials
 .env
+.env.*
+*.env
+!.env.example
+!*.env.example
+*.pem
+*.key
+*.pfx
+*.secrets.*
 *.log
-Nomi.zip
+*.sqlite*
+*.db*
+/data/
+.runtime/
+evaluation.json
+nomi-campus-checks.json
+# Dependencies and model downloads
+node_modules/
 models/
+weights/
+voice-engine/kokoro/
 .venv/
 __pycache__/
+*.pyc
 *.onnx
 *.tflite
 *.gguf
-
-*.env
-/Nomi.exe
+*.part
+# Local distribution files
+*.zip
+*.exe
+*.lnk
+*.mp4
+.DS_Store
+Thumbs.db
+.vscode/

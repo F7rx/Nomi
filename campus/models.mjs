@@ -5,10 +5,12 @@ import {dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const common=['config.json','tokenizer.json','tokenizer_config.json']
+const whisper=['preprocessor_config.json','generation_config.json','onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_quantized.onnx']
 const tasks=[]
 for (const [local,repo,files] of [
  ['encoder','Xenova/all-MiniLM-L6-v2',['onnx/model_quantized.onnx']],
- ['speech','Xenova/whisper-base.en',['preprocessor_config.json','generation_config.json','onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_quantized.onnx']],
+ ['speech','Xenova/whisper-base.en',whisper],
+ ['speech-tiny','Xenova/whisper-tiny.en',whisper],
  ['kokoro','onnx-community/Kokoro-82M-v1.0-ONNX',['onnx/model_quantized.onnx']]
 ])for(const file of common.concat(files)){
  const path='weights/'+local+'/'+file
