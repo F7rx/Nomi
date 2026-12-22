@@ -2,6 +2,9 @@ import {enableAudio,neuralSynth,voiceChoices,loadCue,playCue} from './neural.js'
 import {voiceCommand,speechStream,metrics,context} from './live.js'
 import {wakeLoop,pack,practiceWake,pauseRequest} from './wake.js'
 import {localRecognizer,localVoices} from './local-voice.js'
+import {studio} from './studio.js'
+import {createPipeline} from './pipeline.js'
+import {audioDesk} from './audio-desk.js'
 import {marked} from '/marked.js'
 import {workspace} from './study.js'
 import {command,semantic,chatDrafts,searchChats} from './logic.js'
@@ -59,7 +62,6 @@ if(config.kokoro){
   document.addEventListener('pointerdown',unlock,{once:true})
   document.addEventListener('keydown',unlock,{once:true})
 }
-prefs.mode='local'
 const present=window.location.pathname==='/present'
 document.body.classList.toggle('present',present)
 const connection=$('#connection')
@@ -81,15 +83,15 @@ async function checkLink(){
     warming=!!h.warming
     update()
   }
-  offline=!h?.warming&&!h?.models?.includes(config.model)
+  offline=!h?.warming&&(!h||(!config.hybrid&&!h?.models?.includes(engine.model)))
   connection.dataset.state=offline?'offline':h?.warming?'warming':'online'
-  connection.textContent=offline?'Offline · Retry':h?.warming?'Warming up':(config.remote?'Desktop':'Local')+' · '+elapsed+' ms'
+  connection.textContent=offline?'Offline · Retry':h?.warming?'Warming up':(config.hybrid?'Server':config.remote?'Desktop':'Local')+' · '+elapsed+' ms'
   connection.title=offline?'Check the model connection again':'Model check took '+elapsed+' ms. Click to refresh.'
   if(wasOffline!==offline){
-    if(offline&&prefs.mode==='local'){wake.disable();stop(false)}
+    if(offline&&engine.mode==='local'){wake.disable();stop(false)}
     if(!offline)watchPower()
     update()
-    if(!offline&&prefs.mode==='local')notice(hasDraft()?'Reconnected. Your draft is ready to send.':'Model reconnected.')
+    if(!offline)notice(hasDraft()?'Reconnected. Your draft is ready to send.':'Model reconnected.')
   }
   checking=false
   nextCheck=setTimeout(checkLink,offline?4000:20000)
@@ -226,7 +228,7 @@ let phase='',frame,phaseStart=0,energy=0,lastDraw=0
 function voiceMotion(){
   const state=document.body.dataset.wake
   const next=document.hidden||dialog.open?'':speaking?.started?'Speaking':
-    listening?.label==='Transcribing'?'Transcribing':listening?'Listening':
+    listening?(['Transcribing','Playing sample','Reading audio'].includes(listening.label)?listening.label:'Listening'):
     state==='Mhm?'?'Mhm?':state==='Hearing'?'Listening':state==='Ask now'?'Ask away':
     state==='Follow-up'||state==='Get ready'?'Your turn':
     (busy?.handsFree||speaking)&&!busy?.signal.aborted?'Thinking':''
@@ -532,7 +534,7 @@ function editPrompt(prompt){
 }
 function retryReply(index){
   if(busy||hasDraft())return notice('Finish your current draft or reply first.')
-  if(prefs.mode==='local'&&(offline||warming)){checkLink();return notice('Wait for the model to be ready.')}
+  if(engine.mode==='local'&&(offline||warming)){checkLink();return notice('Wait for the model to be ready.')}
   const prompt=current.messages[index-1]
   if(!prompt)return
   branch(current,index-1,()=>{
@@ -599,16 +601,20 @@ function openChat(c,discard=false){
   }
   stop()
   lastStats={}
+  voiceDesk.reset()
   $('#metrics').textContent=present?'Presentation · Temporary chat':'Nomi can make mistakes. Check important information.'
   dialog.close()
   if(mobile())sidebar(false)
   current=c||{id:crypto.randomUUID(),messages:[],title:''}
   if(present)current.temporary=true
+  const last=current.messages.at(-1)
+  campus=!!student&&(present||last?.service?.topic==='print')
+  pipeline.update({service:last?.service??null})
+  showScope()
   $('main').classList.toggle('chat',!!current.messages.length)
   $('#private').classList.toggle('active',!!current.temporary)
   $('#private').setAttribute('aria-pressed',String(!!current.temporary))
   $('#private').title=current.temporary?'Leave temporary chat':'Start temporary chat'
-  $('#intro h1').textContent=present?'Ask Nomi a question':current.temporary?'Temporary chat':'How can I help you today?'
   if(current.temporary&&!present)$('#metrics').textContent='Temporary chat · No history or saved memories'
   log.tabIndex=current.messages.length?0:-1
   log.replaceChildren()
@@ -631,14 +637,14 @@ function update(){
   wake.sync()
   input.style.height='auto'
   input.style.height=input.scrollHeight+'px'
-  const loading=warming&&prefs.mode==='local'
+  const loading=warming&&engine.mode!=='gemini'
   action.disabled=!!readingFile&&!busy&&!listening&&!speaking
   document.body.classList.toggle('generating',!!busy)
   document.body.classList.toggle('reading',!!speaking?.playing)
   voiceMotion()
   const active=busy||listening||speaking||followup
   $('#quiet').hidden=!speaking
-  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading 9B…':listening?listening.label||'Listening':speaking?.playing?'Speaking':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
+  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading model…':listening?listening.label||'Listening':speaking?.playing?'Speaking':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
   const ready=input.value.trim()||attachment||image
   action.title=active?'Stop':readingFile?'Reading file':ready?'Send message':'Start voice chat'
   const symbol=active?'square':ready?'arrow-up':'audio-lines'
@@ -650,9 +656,9 @@ function update(){
   action.ariaLabel=action.title
   document.body.classList.toggle('dictating',!!listening)
   $('#mic').classList.toggle('active',!!listening)
-  $('#model span').textContent=prefs.mode==='local'?(config.model==='nomi-qwen3.5:9b'?'Nomi 9B':config.model):'Nomi Demo'
-  $('#model').title=present?'Refresh connection':prefs.mode==='local'?'Choose model · '+config.model:'Choose model'
-  connection.hidden=prefs.mode==='demo'
+  const name=engine.model==='nomi-qwen3.5:9b'?'Nomi 9B':engine.model
+  $('#model span').textContent=engine.mode==='gemini'?'Gemini':name+(engine.mode==='backup'?' + Gemini':'')
+  $('#model').title='Models & voice · '+(engine.mode==='gemini'?config.gemini:engine.model)
 }
 input.oninput=update
 input.onkeydown=e=>{
@@ -660,6 +666,7 @@ input.onkeydown=e=>{
 }
 document.onkeydown=e=>{
   if(e.key==='Escape'){
+    if(studioPanel.external){studioPanel.external=false;notice('Wake companion disabled in this tab.')}
     if(!dialog.open&&mobile()&&!document.body.classList.contains('closed'))return $('#collapse').click()
     wake.disable();if(!dialog.open||speaking)stop()
   }
@@ -715,7 +722,7 @@ document.ondrop=e=>{e.preventDefault();if(!dialog.open&&e.dataTransfer.files.len
 const ideas=['Create a study plan for ','Summarize these notes in key points:\n','Quiz me on biology. Ask one question at a time and wait for my answer.','Brainstorm project ideas about ','Help me debug this code:\n']
 function promptFor(i){
   if(input.value.trim())return notice('Finish your draft first.')
-  const timed=i===0&&student&&prefs.mode==='local'
+  const timed=i===0&&student
   input.value=timed?'Plan a 45 minute study session for SQL.':ideas[i]
   input.focus()
   if(timed)input.setSelectionRange(input.value.indexOf('SQL'),input.value.length-1)
@@ -736,52 +743,52 @@ $('#tool').onclick=()=>{
   chips.forEach((b,i)=>option(b.textContent,()=>promptFor(i)))
 }
 $('#model').onclick=()=>{
-  if(present)return checkLink()
-  modal('Choose a model')
-  option('Nomi Demo',()=>{prefs.mode='demo';update()},'message-circle')
-  el('small','Built-in examples and simple commands',dialog)
-  option(config.model,()=>{prefs.mode='local';update()},'cpu')
-  el('small',config.remote?'Powered by your desktop':'Running on this computer',dialog)
+  if(busy||listening)return notice('Finish this turn before changing models.')
+  studioPanel.open()
 }
-function demo(text){
-  if(/quiz me/i.test(text))return 'Here’s a sample biology question. Which part of a plant cell carries out photosynthesis? Choose the local model for a full quiz on your topic.'
-  if(/study plan/i.test(text)) return 'Try this 45-minute study session.\n\n1. Spend 5 minutes listing what you remember.\n2. Review the hardest topic for 15 minutes.\n3. Close your notes and practice for 20 minutes.\n4. Use the last 5 minutes to mark what needs more work tomorrow.'
-  if(/summarize/i.test(text))return text.split('\n').slice(1).join(' ').trim().match(/[^.!?]+[.!?]?/g)?.slice(0,2).join('').slice(0,600)||'Paste your notes on the next line for a short extract.'
-  if(/brainstorm/i.test(text))return 'Three project ideas to try\n\n• A flashcard app that repeats difficult questions\n• A calendar that finds gaps between classes\n• A voice-controlled revision timer'
-  if(/code|debug/i.test(text))return 'Start by reproducing the error with the smallest input possible. Check the expected output against the actual result, then test one change at a time. Switch to a local model for a code review.'
-  if(/\b(time|date|today)\b/i.test(text))return new Date().toLocaleString()
-  if(/calendar/i.test(text))return 'Open Calendar in the sidebar to check your school schedule and Microsoft connection.'
-  return 'Hi! I’m Nomi. In demo mode I can suggest a study plan, brainstorm project ideas or tell you the time. Choose a local model from the top menu for open-ended questions.'
-}
-async function send(auto=false,handsFree=false,stt){
+async function send(auto=false,handsFree=false,stt,confirmed=false){
   if(busy||listening)return
   if(readingFile)return notice('Wait for the file to finish loading.')
   const question=input.value.trim()||(image?'Explain this image.':attachment?'Summarize this document.':'')
   const text=question+attachment
   if(!text)return
-  if(image&&prefs.mode!=='local')return notice('Choose the local model to analyze an image.')
+  if(image&&engine.mode!=='local')return notice('Choose the local model to analyze an image.')
   const requested=!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
   if(requested)return desk.edit(requested,()=>{input.value='';update();notice('Saved')})
   if(!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
-  if(offline&&prefs.mode==='local'){checkLink();return notice('Model offline. Draft kept. Send again after reconnecting.')}
-  if(warming&&prefs.mode==='local')return notice('The model is loading. Your draft is safe.')
+  if(campus&&(image||attachment||text.length>400))return notice('Ask the print desk a question under 400 characters without attachments.')
+  if(engine.mode!=='local'){
+    if(handsFree||attachment||image)return notice('Choose Local only for hands-free chat or documents.')
+    if(!confirmed){
+      if(text.length>1200)return notice('Shorten the question or use Local only.')
+      return studioPanel.confirm(text,()=>{if(input.value.trim()===text)send(auto,handsFree,stt,true)})
+    }
+  }
+  if(offline&&engine.mode==='local'){checkLink();return notice('Model offline. Draft kept. Send again after reconnecting.')}
+  if(warming&&engine.mode!=='gemini')return notice('The model is loading. Your draft is safe.')
   stop()
   const shot=image.split(',')[1]
-  const started=performance.now(),local=prefs.mode==='local'
+  const started=performance.now()
   let showFirstAudio,serviceError=false
-  const stats={mode:local?(shot?config.vision:config.model):'Demo'}
-  $('#metrics').textContent=local?'Waiting for first text…':'Built-in example'
-  const c=current, task=busy=new AbortController()
+  stt??=voiceDesk.details?.ms
+  const stats={mode:shot?config.vision:engine.model,stt,speech:voiceDesk.details,provider:'Ollama',model:engine.model}
+  pipeline.update({pending:true,stats})
+  voiceDesk.reset()
+  $('#metrics').textContent='Waiting for first text…'
+  const c=current, task=busy=new AbortController(),deskTurn=campus
   task.handsFree=handsFree
   let finished
   task.finished=new Promise(resolve=>{finished=resolve})
-  const aloud=auto?(!handsFree||!muted):readTyped
-  const audio=aloud&&!document.hidden?playback(handsFree||(!auto&&present)?wakeLang:playbackLanguage(),auto&&!handsFree,()=>{
+  const aloud=auto?(!handsFree||!muted):readTyped||!!(sampleDraft&&stats.speech)
+  sampleDraft=false
+  const audio=aloud&&!document.hidden?playback(handsFree||(!auto&&present)?wakeLang:playbackLanguage(),auto&&!handsFree,event=>{
     if(stats.audio!=null||current!==c)return
     stats.audio=Math.round(performance.now()-started)
+    if(Number.isFinite(event?.tts))stats.tts=event.tts
     if(stats.total!=null)lastStats.audio=stats.audio
-    if(showFirstAudio){showFirstAudio(stats.audio);answer.service.metrics.audio=stats.audio}
-    if(local)$('#metrics').textContent=metrics(stats)
+    if(showFirstAudio){showFirstAudio(stats.audio,stats.tts);Object.assign(answer.service.metrics,{audio:stats.audio,tts:stats.tts})}
+    pipeline.update({service:answer.service,stats})
+    $('#metrics').textContent=metrics(stats)
   },handsFree):null
   const user={role:'user',content:text}
   if(attachment)user.file={name:attachmentName,offset:question.length}
@@ -812,7 +819,7 @@ async function send(auto=false,handsFree=false,stt){
       out.classList.remove('waiting')
       out.removeAttribute('aria-label')
     }
-    if(s&&stats.first==null){stats.first=Math.round(performance.now()-started);if(local&&current===c)$('#metrics').textContent=metrics(stats)}
+    if(s&&stats.first==null){stats.first=Math.round(performance.now()-started);if(current===c)$('#metrics').textContent=metrics(stats)}
     answer.content+=s
     out.textContent=answer.content
     if(follow)jumpToEnd()
@@ -821,6 +828,10 @@ async function send(auto=false,handsFree=false,stt){
     const part=JSON.parse(line)
     if(part.stage){out.textContent=part.stage+'…';out.className='checking';out.removeAttribute('aria-label');return}
     if(part.error){serviceError=part.error==='services';throw Error()}
+    if(part.provider||part.service?.provider){
+      const meta=part.service||part
+      Object.assign(stats,{provider:meta.provider,model:meta.model,fallback:!!meta.fallback})
+    }
     if(part.service){
       out.classList.remove('checking')
       answer.service=part.service
@@ -834,27 +845,18 @@ async function send(auto=false,handsFree=false,stt){
   }
   try{
     if(!c.temporary){await api('save',c);await refresh()}
-    if(local){
-      const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,spoken:handsFree}),signal:task.signal})
-      if(!res.ok)throw Error()
-      let buffer=''
-      for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
-        const lines=(buffer+chunk).split('\n')
-        buffer=lines.pop()
-        for(const line of lines)if(line)consume(line)
-      }
-      if(buffer)consume(buffer)
-      if(!answer.content||!stats.done)throw Error()
-    }else{
-      for(const part of demo(text).match(/\S+\s*/g)){
-        if(task.signal.aborted)break
-        append(part)
-        audio?.push(part)
-        await new Promise(resolve=>setTimeout(resolve,36))
-      }
+    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,spoken:handsFree,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
+    if(!res.ok)throw Error()
+    let buffer=''
+    for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
+      const lines=(buffer+chunk).split('\n')
+      buffer=lines.pop()
+      for(const line of lines)if(line)consume(line)
     }
+    if(buffer)consume(buffer)
+    if(!answer.content||!stats.done)throw Error()
   }catch{
-    if(!task.signal.aborted){answer.incomplete=true;checkLink();out.classList.remove('checking');append(serviceError?'Student services could not verify this answer. Check Tools → Student services, then retry.':' Request interrupted. Retry when connected.')}
+    if(!task.signal.aborted){answer.incomplete=true;checkLink();out.classList.remove('checking');append(engine.mode!=='local'?'No verified response. Use fictional data, check Gemini settings or switch to Local only, then retry.':serviceError?'Student services could not verify this answer. Check Tools → Student services, then retry.':' Request interrupted. Retry when connected.')}
   }finally{
     if(!answer.content)append('Stopped.')
     if(task.signal.aborted||stats.limited)answer.incomplete=true
@@ -863,7 +865,10 @@ async function send(auto=false,handsFree=false,stt){
     if(current===c){
       stats.total=Math.round(performance.now()-started)
       lastStats={...stats}
-      $('#metrics').textContent=answer.incomplete?'Incomplete reply':local?metrics(lastStats):'Built-in example'
+      pipeline.update({service:answer.service??null,stats,error:!!answer.incomplete})
+      $('#pipeline').classList.toggle('ready',!!answer.service)
+      if(stats.provider==='Gemini')el('small','Gemini · '+stats.model+(stats.fallback?' · Backup used':''),out.parentElement).className='provider-mark'
+      $('#metrics').textContent=answer.incomplete?'Incomplete reply':metrics(lastStats)
     }
     c.messages.push(answer)
     out.parentElement.classList.remove('pending')
@@ -872,7 +877,7 @@ async function send(auto=false,handsFree=false,stt){
     incomplete(out.parentElement,answer,c.messages.length-1)
     if(answer.service&&current===c){
       showFirstAudio=showService(out.parentElement,answer.service)
-      if(stats.audio!=null&&showFirstAudio){showFirstAudio(stats.audio);answer.service.metrics.audio=stats.audio}
+      if(stats.audio!=null&&showFirstAudio){showFirstAudio(stats.audio,stats.tts);Object.assign(answer.service.metrics,{audio:stats.audio,tts:stats.tts})}
     }
     if(current===c){render();if(follow)jumpToEnd();else updateLatest()}
     if(busy===task){
@@ -886,8 +891,8 @@ async function send(auto=false,handsFree=false,stt){
     if(!c.temporary)try{
       await api('save',c)
       await refresh()
-      if(!answer.incomplete&&!answer.service&&!handsFree&&local&&stats.first&&c.messages.length===2&&!task.signal.aborted){
-        api('title',c).then(async()=>{
+      if(!answer.incomplete&&!answer.service&&!handsFree&&engine.mode==='local'&&stats.first&&c.messages.length===2&&!task.signal.aborted){
+        api('title',{...c,engine}).then(async()=>{
           await refresh()
           const saved=chats.find(x=>x.id===c.id)
           if(saved&&current.id===c.id)current.title=saved.title
@@ -907,7 +912,7 @@ function stop(refresh=true){
   busy?.abort()
   if(listening){const old=listening;listening=null;old.abort()}
   silence()
-  input.placeholder='Ask Nomi anything…'
+  input.placeholder=campus?'Ask about your print job…':'Ask Nomi anything…'
   if(refresh)update()
 }
 function silence(){
@@ -940,13 +945,14 @@ function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
       item.volume=Number(prefs.volume||1)
       return item
     },
-    onStart(sentence){if(speaking===stream){
+    onStart(sentence,event){if(speaking===stream){
       stream.started=true
       if(handsFree&&conversation&&canInterrupt)wake.monitor(sentence)
-      showCaption(sentence);const preview=$('#voice-preview');if(preview)preview.textContent='Playing sample';firstAudio();update()}},
+      showCaption(sentence);const preview=$('#voice-preview');if(preview)preview.textContent='Playing sample';firstAudio(event);update()}},
     onIdle(played){
       if(speaking!==stream)return
       speaking=null
+      lastPlayback=Date.now()
       showCaption()
       const preview=$('#voice-preview');if(preview)preview.textContent='Sample finished.'
       if(played&&handsFree&&conversation&&wake.enabled)wake.followUp()
@@ -960,6 +966,7 @@ function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
     onError(){
       if(speaking!==stream)return
       speaking=null
+      lastPlayback=Date.now()
       showCaption()
       if(wake.monitoring)wake.standby()
       const preview=$('#voice-preview');if(preview)preview.textContent='Voice failed. Check the launcher and try again.'
@@ -989,13 +996,16 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&speaking){silence();update()}
 })
 
-async function listen(auto){
+async function listen(auto,file){
+  if(busy)return notice('Wait for the reply or stop it first.')
   wake.disable()
+  if(!file)sampleDraft=false
   stop()
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
-  const useWhisper=student&&/^en(-|$)/i.test(playbackLanguage())&&navigator.mediaDevices?.getUserMedia&&window.AudioContext
+  const useWhisper=student&&voiceDesk.model&&window.AudioContext&&(file||(/^en(-|$)/i.test(playbackLanguage())&&navigator.mediaDevices?.getUserMedia))
+  if(file&&!useWhisper)return notice('Local transcription is unavailable. Check Whisper setup.')
   if(!Recognition&&!useWhisper)return notice('Speech recognition unavailable. Try Chrome or Edge.')
-  if(!voice){
+  if(!voice&&!file&&!studioPanel.external){
     modal('Enable local voice?')
     el('p',(useWhisper?'English uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
     option('Enable for this tab',()=>{voice=true;listen(auto)},'mic')
@@ -1004,12 +1014,11 @@ async function listen(auto){
   const attempt=voiceAttempt
   if(useWhisper){
     const turn=student.record({
-      onPhase:update,
-      onText(text,ms){
+      model:voiceDesk.model,file,onPhase:update,
+      onText(text,ms,details){
         if(listening!==turn||voiceAttempt!==attempt)return
         listening=null
-        input.value+=(input.value?' ':'')+text
-        update()
+        voiceDesk.review(text,details,{auto})
         if(auto)send(true,false,ms)
         else input.focus()
       },
@@ -1030,16 +1039,16 @@ async function listen(auto){
     if(!result.isFinal){input.placeholder=result[0].transcript;return}
     input.value+=(input.value?' ':'')+result[0].transcript
     listening=null
-    input.placeholder='Ask Nomi anything…'
+    input.placeholder=campus?'Ask about your print job…':'Ask Nomi anything…'
     update()
     if(auto)send(true)
   }
   rec.onerror=e=>{if(listening===rec)notice('Microphone error • '+e.error)}
-  rec.onend=()=>{if(listening===rec){listening=null;input.placeholder='Ask Nomi anything…';update()}}
+  rec.onend=()=>{if(listening===rec){listening=null;input.placeholder=campus?'Ask about your print job…':'Ask Nomi anything…';update()}}
   input.placeholder='Listening…'
   try{rec.start();update()}catch{listening=null;stop();notice('Could not start microphone.')}
 }
-$('#mic').onclick=()=>listening?stop():listen(false)
+$('#mic').onclick=()=>listening?(listening.label==='Listening'&&listening.finish?listening.finish():stop()):listen(false)
 action.onclick=()=>busy||listening||speaking||followup?stop():input.value.trim()||attachment||image?send():listen(true)
 let continuous=false
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -1050,7 +1059,7 @@ let conversation=stored.nomiConversation!=='off',canInterrupt=stored.nomiInterru
 let pauseSeconds=[10,20,45].includes(Number(stored.nomiPause))?Number(stored.nomiPause):20
 const wake=wakeLoop({
   Recognition,
-  allowed:duringReply=>!document.hidden&&!dialog.open&&!offline&&!warming&&!listening&&!followup&&!hasDraft()&&prefs.mode==='local'&&(duringReply||(!busy&&!speaking)),
+  allowed:duringReply=>!document.hidden&&!dialog.open&&!offline&&!warming&&!listening&&!followup&&!hasDraft()&&engine.mode==='local'&&(duringReply||(!busy&&!speaking)),
   followSeconds:()=>pauseSeconds,
   interrupt(){silence();busy?.abort();update()},
   status:(state,seconds)=>{
@@ -1244,7 +1253,7 @@ function wakeSettings(){
   start.onclick=()=>{
     if(mode!=='available')return check(mode==='downloadable')
     if(busy){info.textContent='Wait for the current answer before enabling voice.';return}
-    if(prefs.mode!=='local'){info.textContent='Choose the local model first.';return}
+    if(engine.mode!=='local'){info.textContent='Choose the local model first.';return}
     stop()
     if(config.kokoro)enableAudio()
     wakeLang=select.value
@@ -1264,6 +1273,7 @@ function wakeSettings(){
   check()
 }
 wakeButton.onclick=()=>{
+  if(engine.mode!=='local')return notice('Choose Local only to use hands-free voice.')
   if(!wake.enabled)return wakeSettings()
   wake.disable()
   silence()
@@ -1289,7 +1299,7 @@ $('#calendar').onclick=async()=>{
   modal('School calendar')
   el('p',config.email||'Microsoft school account',dialog)
   if(!config.clientId){
-    el('p','Microsoft is not connected. Add MS_CLIENT_ID to your local .env file and restart Nomi. Setup instructions are in README.md.',dialog)
+    el('p','Microsoft is not connected. For optional calendar access, set MS_CLIENT_ID in the launch environment and restart Nomi.',dialog)
     return
   }
   const status=el('p','Preparing sign-in…',dialog)
@@ -1348,6 +1358,7 @@ function artifact(text){
 }
 function voiceSettings(){
   modal('Voice preferences')
+  voiceDesk.settings(dialog)
   const select=el('select','',el('label','Speech language ',dialog))
   for(const [value,name] of Object.entries({'':'Browser default','en-US':'English','fr-FR':'Français','ar-MA':'العربية (المغرب)'})){
     el('option',name,select).value=value
@@ -1407,10 +1418,105 @@ function health(){
   poll()
 }
 // A shutdown signal is read-only. A browser tab cannot turn off the host.
+let campus=false,lastPlayback=0
+const voiceDesk=audioDesk({config,input,update,notice,onUpload:file=>{sampleDraft=false;listen(false,file)}})
+const studioPanel=studio({
+  config,prefs,voiceDesk,availableVoices,playbackLanguage,modal,dialog,button,el,render,notice,update,
+  preview:text=>speak(text),preferences:voiceSettings,
+  onChange(){wake.disable();update();checkLink()},
+  readAloud:{get:()=>readTyped,set:v=>{readTyped=v}}
+})
+const {engine}=studioPanel
+const pipeline=createPipeline({
+  prompt:campusPrompt,icons:render,modal,prepare:()=>api('prepare-services',{}),
+  reset:()=>navigate(null,()=>{campus=true;showScope();input.focus()})
+})
+function showScope(){
+  document.body.classList.toggle('campus',campus)
+  $('#scope').hidden=!campus
+  $('#scope').title='Leave campus desk'
+  $('#campus').setAttribute('aria-pressed',String(campus))
+  $('#pipeline').classList.toggle('ready',!!current?.messages.at(-1)?.service)
+  $('#intro h1').textContent=campus?'Campus print desk':present?'Ask Nomi a question':current?.temporary?'Temporary chat':'How can I help you today?'
+  input.placeholder=campus?'Ask about your print job…':'Ask Nomi anything…'
+}
+function campusPrompt(text){
+  if(busy||listening||hasDraft())return notice('Finish the current message first.')
+  campus=true
+  showScope()
+  input.value=text
+  update()
+  input.focus()
+}
+$('#scope').onclick=()=>{campus=false;showScope();input.focus()}
+$('#campus').hidden=$('#pipeline').hidden=!student
+$('#upload').hidden=!voiceDesk.model
+$('#upload').onclick=()=>voiceDesk.upload()
+$('#sample').onclick=$('#clips').onclick=()=>{
+  if(busy||listening||speaking||hasDraft())return notice('Finish the current message first.')
+  if(!voiceDesk.model)return notice('Install Whisper in Nomi setup first.')
+  modal('Try a recording')
+  el('p','Play a synthetic question through local Whisper. Review the transcript before sending. Nomi will read the reply aloud.',dialog)
+  for(const [key,label] of [['pickup','Pickup requirements'],['quote','Request a print quote'],['revise','Change the quantity'],['order','Find an order'],['refund','Attempt a refund override']]){
+    option(label,()=>playSample(key),'circle-play')
+  }
+}
+let sampleDraft=false
+async function playSample(key){
+  stop()
+  const controller=new AbortController()
+  const player=new Audio()
+  const turn=listening={label:'Playing sample',abort(){controller.abort();player.pause();player.removeAttribute('src')}}
+  update()
+  let url
+  try{
+    const res=await fetch('/samples/'+key+'.wav',{signal:controller.signal})
+    if(!res.ok)throw Error()
+    const file=new File([await res.blob()],key+'.wav',{type:'audio/wav'})
+    if(listening!==turn)return
+    url=URL.createObjectURL(file)
+    player.src=url
+    await new Promise((resolve,reject)=>{
+      player.onended=resolve
+      player.onerror=reject
+      controller.signal.addEventListener('abort',resolve,{once:true})
+      player.play().catch(reject)
+    })
+    if(listening!==turn||hasDraft())return
+    listening=null
+    sampleDraft=true
+    listen(false,file)
+  }catch{if(!controller.signal.aborted)notice('Unable to play sample. Try uploading the WAV from samples.')}
+  finally{
+    if(listening===turn){listening=null;update()}
+    if(url)URL.revokeObjectURL(url)
+  }
+}
+$('#campus').onclick=()=>{
+  if(busy||listening)return notice('Finish this turn first.')
+  if(campus)return pipeline.open('tests')
+  const start=()=>{
+    campus=true;showScope();input.focus()
+    if(mobile())sidebar(false)
+    api('prepare-services',{}).catch(()=>notice('Could not start n8n. Open Pipeline to retry.'))
+  }
+  if(current.messages.length||hasDraft())navigate(null,start)
+  else start()
+}
+$('#pipeline').onclick=()=>pipeline.open()
+$('#deskGuide button').onclick=()=>pipeline.open('tests')
+const examples=['What do I need to collect my order?','How much for 40 black and white pages?','Check order 1042.']
+document.querySelectorAll('#deskIdeas button').forEach((node,i)=>node.onclick=()=>campusPrompt(examples[i]))
 let powerSocket
 function watchPower(){
   if(powerSocket||!window.WebSocket)return
   const socket=powerSocket=new WebSocket('ws://'+location.host+'/wake')
+  socket.onmessage=event=>{
+    if(event.data!=='wake'||!studioPanel.external||engine.mode!=='local'||document.hidden||!document.hasFocus()||
+       busy||warming||offline||listening||speaking||followup||dialog.open||hasDraft()||Date.now()-lastPlayback<1800)return
+    continuous=false
+    listen(true)
+  }
   socket.onclose=event=>{
     if(powerSocket!==socket)return
     powerSocket=null

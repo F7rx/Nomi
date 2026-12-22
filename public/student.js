@@ -1,3 +1,5 @@
+import {voiceActivity,mono16k,decodeRecording,transcribe} from './audio-desk.js'
+
 // Render verified results as native chat content. Never interpolate the model into HTML.
 const add=(parent,tag,text,cls)=>{
  const el=document.createElement(tag)
@@ -45,13 +47,27 @@ export function evidence(article,s,save){
  }
  const info=add(box,'details','','service-info')
  add(info,'summary','n8n · '+(tool?.name||s.kind)+' · '+s.memory+'/4 turns · '+(s.metrics.workflow/1000).toFixed(2)+' s')
- add(info,'p','Qwen chose '+s.decision+' · Result '+s.kind)
- if(tool)add(info,'pre',JSON.stringify({input:tool.input,output:tool.output},null,2))
+ const engine=[s.provider,s.model].filter(Boolean).join(' · ')||'Local model'
+ add(info,'p',engine+' · '+s.decision+' → '+s.kind)
+ if(s.fallback)add(info,'small','Backup model used for this response.')
+ if(s.guardrail)add(info,'p',s.guardrail.reason+' · Supervisor review required. No transaction performed.')
+ if(s.grounding){
+   const {status,sourceId,threshold,reason}=s.grounding
+   add(info,'small',['Evidence',status,sourceId,source&&Number.isFinite(threshold)?'Minimum similarity '+threshold:'',reason].filter(Boolean).join(' · '))
+ }
+ const steps=s.steps?.length?s.steps:tool?[tool]:[]
+ for(const [i,step] of steps.entries()){
+   add(info,'strong',(i+1)+'. '+step.name)
+   add(info,'pre',JSON.stringify({input:step.input,output:step.output},null,2))
+ }
  const timing=add(info,'div','','stage-times')
- const stages=[['Whisper',s.metrics.stt],['Retrieval',s.metrics.rag],['Qwen',s.metrics.llm],['Tools',s.metrics.tools],['n8n total',s.metrics.workflow],['First audio',s.metrics.audio]]
+ const stages=[['Whisper',s.metrics.stt],['Retrieval',s.metrics.rag],['LLM',s.metrics.llm],['Tools',s.metrics.tools],['n8n total',s.metrics.workflow],['TTS',s.metrics.tts],['First audio',s.metrics.audio]]
  for(const [name,ms] of stages)if(Number.isFinite(ms))add(timing,'span',name+' '+ms+' ms')
- add(info,'small','Top passages · '+s.ranking.map(c=>c.id+' ('+c.score.toFixed(2)+')').join(' · '))
- return ms=>add(timing,'span','First audio '+ms+' ms')
+ if(s.ranking?.length)add(info,'small','Top passages · '+s.ranking.map(c=>c.id+' ('+c.score.toFixed(2)+')').join(' · '))
+ return (ms,tts)=>{
+   if(Number.isFinite(tts)&&s.metrics.tts==null)add(timing,'span','TTS '+tts+' ms')
+   if(s.metrics.audio==null)add(timing,'span','First audio '+ms+' ms')
+ }
 }
 export function menu({modal,option,el,dialog,api,draft}){
  modal('Student services')
@@ -74,67 +90,125 @@ export function menu({modal,option,el,dialog,api,draft}){
  }).catch(()=>{status.textContent='Student services unavailable. Check the launcher. Regular chat still works.'})
 }
 
-// A short, opt-in English microphone turn. The wake-word recognizer stays separate.
-export function record({onPhase,onText,onError}){
- const controller=new AbortController()
- const {signal}=controller
- let ctx,input,processor,stream,timeout,ended=false
- const parts=[]
- function release(){
-  clearTimeout(timeout)
-  if(processor){processor.onaudioprocess=null;processor.disconnect()}
-  input?.disconnect()
-  stream?.getTracks().forEach(t=>t.stop())
-  if(ctx&&ctx.state!=='closed')ctx.close().catch(()=>{})
-  document.body.style.removeProperty('--mic-level')
- }
- function fail(message){release();if(!signal.aborted)onError(message)}
- const api={abort(){controller.abort();release()},label:'Opening microphone'}
- const phase=label=>{api.label=label;onPhase()}
- async function start(){
-  try{
-   ctx=new AudioContext()
-   await ctx.resume()
-   if(signal.aborted)return
-   stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})
-   if(signal.aborted)return release()
-   input=ctx.createMediaStreamSource(stream)
-   processor=ctx.createScriptProcessor(2048,1,1)
-   let count=0,last=0
-   const began=performance.now(),rate=ctx.sampleRate/16000
-   async function finish(){
-    if(ended||signal.aborted)return
-    ended=true
-    release()
-    if(count<3)return onError('No clear speech. Try again closer to the microphone.')
+// Reuse the served module as the worklet entry. Audio stays in memory for one turn.
+if(typeof AudioWorkletProcessor!=='undefined'){
+  registerProcessor('nomi-microphone',class extends AudioWorkletProcessor{
+    constructor(){
+      super()
+      this.packet=new Float32Array(1024)
+      this.offset=0
+    }
+    process(inputs){
+      const samples=inputs[0]?.[0]
+      if(samples)for(const sample of samples){
+        this.packet[this.offset++]=sample
+        if(this.offset===this.packet.length){
+          this.port.postMessage(this.packet,[this.packet.buffer])
+          this.packet=new Float32Array(1024)
+          this.offset=0
+        }
+      }
+      return true
+    }
+  })
+}
+
+async function microphoneNode(ctx,receive){
+  if(ctx.audioWorklet&&globalThis.AudioWorkletNode){
+    await ctx.audioWorklet.addModule(import.meta.url)
+    const node=new AudioWorkletNode(ctx,'nomi-microphone',{channelCount:1,channelCountMode:'explicit'})
+    node.port.onmessage=e=>receive(e.data)
+    return node
+  }
+  // Compatibility path for browsers without AudioWorklet.
+  const node=ctx.createScriptProcessor(1024,1,1)
+  node.onaudioprocess=e=>receive(e.inputBuffer.getChannelData(0).slice())
+  return node
+}
+
+// The regular microphone and file upload share the same cancellable Whisper request.
+export function record({file,model='base.en',onPhase,onText,onError}){
+  const controller=new AbortController()
+  const {signal}=controller
+  const parts=[]
+  let ctx,stream,source,node,timeout,ended=false
+  function release(){
+    clearTimeout(timeout)
+    if(node){
+      if(node.port)node.port.close()
+      else node.onaudioprocess=null
+      node.disconnect()
+      node=null
+    }
+    source?.disconnect()
+    source=null
+    stream?.getTracks().forEach(track=>track.stop())
+    stream=null
+    if(ctx&&ctx.state!=='closed')ctx.close().catch(()=>{})
+    ctx=null
+    document.body.style.removeProperty('--mic-level')
+  }
+  const api={abort(){controller.abort();release()},label:file?'Reading audio':'Opening microphone'}
+  const phase=label=>{api.label=label;onPhase()}
+  const fail=err=>{if(!signal.aborted)onError(err.message||'Could not transcribe the recording.')}
+  async function run(samples,details){
+    if(signal.aborted)return
     phase('Transcribing')
+    const {text,ms}=await transcribe(samples,model,signal)
+    if(!signal.aborted)onText(text,ms,{model,ms,...details})
+  }
+  async function start(){
+    if(signal.aborted)return
+    if(file){
+      try{
+        const t=performance.now()
+        const samples=await decodeRecording(file,signal)
+        const decodeMs=Math.round(performance.now()-t)
+        await run(samples,{source:'file',durationMs:Math.round(samples.length/16),decodeMs})
+      }catch(err){fail(err)}
+      return
+    }
     try{
-     const pcm=new Int16Array(Math.floor(parts.length*2048/rate))
-     for(let i=0;i<pcm.length;i++){
-      const j=Math.floor(i*rate)
-      pcm[i]=Math.round(32767*Math.min(1,Math.max(-1,parts[j>>11][j%2048])))
-     }
-     const r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:pcm,signal})
-     if(!r.ok)throw Error()
-     const {text,ms}=await r.json()
-     if(!text?.trim())throw Error()
-     if(!signal.aborted)onText(text,ms)
-    }catch{if(!signal.aborted)onError('Whisper could not transcribe this recording. Try again.')}
-   }
-   phase('Listening')
-   processor.onaudioprocess=e=>{
-    if(signal.aborted||ended)return
-    const data=e.inputBuffer.getChannelData(0).slice(),now=performance.now()
-    parts.push(data)
-    const rms=Math.sqrt(data.reduce((a,x)=>a+x*x,0)/data.length)
-    document.body.style.setProperty('--mic-level',Math.min(1,Math.sqrt(rms)*2.7).toFixed(2))
-    if(rms>.014){last=now;count++}
-    if((count>=3&&now-last>950)||(!count&&now-began>6500))finish()
-   }
-   timeout=setTimeout(finish,24000)
-   input.connect(processor);processor.connect(ctx.destination)
-  }catch{fail('Allow microphone access or type a question.')}
- }
- queueMicrotask(start)
- return api
+      ctx=new AudioContext()
+      await ctx.resume()
+      if(signal.aborted)return
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})
+      if(signal.aborted)return release()
+      const hz=ctx.sampleRate
+      const vad=voiceActivity(hz)
+      source=ctx.createMediaStreamSource(stream)
+      async function finish(){
+        if(ended||signal.aborted)return
+        ended=true
+        release()
+        if(!vad.detected)return onError('No clear speech. Try again closer to the microphone.')
+        const samples=new Float32Array(parts.reduce((n,part)=>n+part.length,0))
+        let offset=0
+        for(const part of parts){samples.set(part,offset);offset+=part.length}
+        parts.length=0
+        try{
+          await run(await mono16k(samples,hz),{source:'microphone',durationMs:Math.round(samples.length*1000/hz),vadMs:vad.silenceMs})
+        }catch(err){fail(err)}
+      }
+      node=await microphoneNode(ctx,samples=>{
+        if(ended||signal.aborted)return
+        parts.push(samples)
+        vad.push(samples)
+        const energy=samples.reduce((sum,x)=>sum+x*x,0)/samples.length
+        document.body.style.setProperty('--mic-level',Math.min(1,Math.pow(energy,.25)*2.7).toFixed(2))
+        if(vad.done)finish()
+      })
+      if(signal.aborted)return release()
+      api.finish=finish
+      phase('Listening')
+      source.connect(node)
+      node.connect(ctx.destination)
+      timeout=setTimeout(finish,24000)
+    }catch(err){
+      release()
+      if(!signal.aborted)onError(err.name==='NotAllowedError'?'Microphone permission denied. Allow access or upload audio.':'Microphone unavailable. Check your input device or upload audio.')
+    }
+  }
+  queueMicrotask(start)
+  return api
 }

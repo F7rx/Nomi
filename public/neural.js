@@ -36,10 +36,12 @@ export function neuralSynth(voice,rate,volume,ctx=context,request=fetch){
   const {signal}=controller
   let current,prepared,stopMeter=()=>{}
   async function load(text){
+    const start=performance.now()
     const r=await request('/voice',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({text,voice,rate}),signal:AbortSignal.any([signal,AbortSignal.timeout(60000)])})
     if(!r.ok)throw Error('Voice unavailable')
-    return ctx.decodeAudioData(await r.arrayBuffer())
+    const buffer=await ctx.decodeAudioData(await r.arrayBuffer())
+    return {buffer,tts:Math.round(performance.now()-start)}
   }
   function prepare(text){
     if(!ctx||signal.aborted||prepared)return
@@ -55,11 +57,11 @@ export function neuralSynth(voice,rate,volume,ctx=context,request=fetch){
           if(signal.aborted)return
           const audio=prepared?.text===text?prepared.promise:load(text)
           if(prepared?.text===text)prepared=null
-          const buffer=await audio
+          const clip=await audio
           if(signal.aborted)return
-          if(!buffer)throw Error('Missing voice audio')
+          if(!clip?.buffer)throw Error('Missing voice audio')
           const source=current=ctx.createBufferSource()
-          source.buffer=buffer
+          source.buffer=clip.buffer
           const gain=ctx.createGain()
           gain.gain.value=volume
           source.connect(gain)
@@ -82,7 +84,7 @@ export function neuralSynth(voice,rate,volume,ctx=context,request=fetch){
           }
           const done=new Promise(resolve=>{source.onended=resolve})
           source.start()
-          item.onstart()
+          item.onstart({tts:clip.tts})
           await done
           stopMeter()
           source.disconnect()

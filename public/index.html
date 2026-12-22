@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-<title>Nomi · Study assistant</title>
+<title>Nomi · Study and campus assistant</title>
 <link rel="icon" href="/white.png">
 <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/audio-desk.css">
+<link rel="stylesheet" href="/pipeline.css">
 <script defer src="/icons.js"></script>
 <script defer src="/purify.js"></script>
 <script defer src="/highlight.js"></script>
@@ -17,6 +20,7 @@
   <div class="brand"><span class="mark"></span>Nomi<button id="collapse" title="Close sidebar"><i data-lucide="panel-left"></i></button></div>
   <button id="fresh" aria-keyshortcuts="Control+i"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
   <button id="search" aria-keyshortcuts="Control+k"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
+  <button id="campus" hidden><i data-lucide="printer"></i>Campus desk<i data-lucide="chevron-right"></i></button>
   <button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
   <button id="study"><i data-lucide="graduation-cap"></i>Study desk</button>
   <button id="library"><i data-lucide="library"></i>Library</button>
@@ -33,12 +37,13 @@
 <main>
   <header>
     <button id="expand" title="Open sidebar" aria-controls="sidebar"><i data-lucide="panel-left"></i></button>
-    <button id="model"><span>Nomi 9B</span><i data-lucide="chevron-down"></i></button>
+    <button id="model"><span>Nomi</span><i data-lucide="chevron-down"></i></button>
     <small id="state" role="status"></small>
     <button id="quiet" hidden title="Stop audio and keep generating text"><i data-lucide="volume-x"></i></button>
     <button id="standby" hidden title="Return to wake word standby">Standby</button>
     <button id="clock" hidden></button>
     <button id="wake" aria-pressed="false" aria-live="polite" title="Enable hands-free voice">Hey Nomi</button>
+    <button id="pipeline" hidden title="View live pipeline and guided tests" aria-label="Live pipeline"><i data-lucide="activity"></i><span>Pipeline</span></button>
     <button id="resetDemo" title="Clear presentation"><i data-lucide="rotate-ccw"></i></button>
     <button id="fullscreen" title="Full screen"><i data-lucide="maximize"></i></button>
     <button id="private" title="Start temporary chat" aria-pressed="false"><i data-lucide="message-circle-dashed"></i></button>
@@ -54,6 +59,7 @@
         <span class="mark"></span>
       </div>
       <h1>How can I help you today?</h1>
+      <p class="desk-copy">Ask about collection, estimate a print job or find an order.</p>
     </div>
     <div id="caption" hidden dir="auto"></div>
     <div id="composer">
@@ -64,6 +70,9 @@
         <input type="file" id="import" accept=".txt,.md,.csv,.pdf,.docx,.pptx" hidden>
         <button id="add" title="Attach a document"><i data-lucide="plus"></i></button>
         <button id="tool" title="Prompt tools"><i data-lucide="sliders-horizontal"></i>Tools</button>
+        <button id="scope" hidden aria-label="Leave campus desk"><i data-lucide="printer"></i><span>Campus desk</span><i data-lucide="x"></i></button>
+        <button id="clips" title="Try a recording" aria-label="Try a recording"><i data-lucide="audio-lines"></i><span>Samples</span></button>
+        <button id="upload" hidden aria-label="Upload audio" title="Upload a voice recording"><i data-lucide="file-audio"></i></button>
         <span id="voiceCue" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <button id="mic" title="Dictate message"><i data-lucide="mic"></i></button>
         <button id="action" title="Start voice chat"></button>
@@ -76,6 +85,12 @@
       <button><i data-lucide="lightbulb"></i>Brainstorm</button>
       <button><i data-lucide="code-xml"></i>Code</button>
     </div>
+    <div id="deskIdeas" aria-label="Campus questions">
+      <button><i data-lucide="map-pin"></i><span>Collect a job<small>What should I bring?</small></span></button>
+      <button><i data-lucide="calculator"></i><span>Get a quote<small>40 black and white pages</small></span></button>
+      <button><i data-lucide="qr-code"></i><span>Track an order<small>Check order 1042</small></span></button>
+    </div>
+    <div id="deskGuide"><button><i data-lucide="route"></i>Run guided tests<i data-lucide="arrow-right"></i></button><button id="sample"><i data-lucide="audio-lines"></i>Try a recording</button></div>
   </section>
   <footer><button id="connection">Checking…</button><span id="metrics">Nomi can make mistakes. Check important information.</span></footer>
 </main>

@@ -79,7 +79,7 @@ export function speechStream({synth,make,onStart,onIdle,onError}){
     try{
       const sentence=queue.shift()
       const item=active=make(sentence)
-      item.onstart=()=>{if(active===item&&!closed)onStart(sentence)}
+      item.onstart=event=>{if(active===item&&!closed)onStart(sentence,event)}
       item.onend=()=>{
         if(active!==item||closed)return
         active=null

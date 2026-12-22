@@ -88,8 +88,8 @@ $('sample').onclick=()=>{
 }
 async function health(){
  try{
-  const h=await (await fetch('/health')).json()
-  $('status').textContent=h.warming?'Loading 9B · '+Math.round(h.elapsed/1000)+' s':h.simulated?'Simulated outage':h.models?.includes('nomi-qwen3.5:9b')?'Model ready · 9B':'Model unavailable'
+  const [h,info]=await Promise.all(['/health','/config'].map(url=>fetch(url).then(r=>r.json())))
+  $('status').textContent=h.warming?'Loading model · '+Math.round(h.elapsed/1000)+' s':h.simulated?'Simulated outage':h.models?.includes(info.model)?'Model ready · '+info.model:'Model unavailable'
  }catch{$('status').textContent='Launcher disconnected'}
  setTimeout(health,3000)
 }
