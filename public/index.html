@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>Nomi · Study assistant</title>
+<link rel="icon" href="/white.png">
+<link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/icons.js"></script>
+<script defer src="/purify.js"></script>
+<script defer src="/highlight.js"></script>
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<aside id="sidebar" aria-label="Workspace">
+  <div class="brand"><span class="mark"></span>Nomi<button id="collapse" title="Close sidebar"><i data-lucide="panel-left"></i></button></div>
+  <button id="fresh" aria-keyshortcuts="Control+i"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
+  <button id="search" aria-keyshortcuts="Control+k"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
+  <button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
+  <button id="study"><i data-lucide="graduation-cap"></i>Study desk</button>
+  <button id="library"><i data-lucide="library"></i>Library</button>
+  <button id="focusTimer"><i data-lucide="timer"></i>Focus timer</button>
+  <button id="recents" aria-expanded="true" aria-controls="history">Recent chats<i data-lucide="chevron-down"></i></button>
+  <nav id="history" aria-label="Recent chats"></nav>
+  <div class="utilities">
+    <button id="present"><i data-lucide="presentation"></i>Present in new tab</button>
+    <button id="settings"><i data-lucide="settings"></i>Settings</button>
+    <div class="profile"><b id="avatar"></b><div><strong id="account"></strong><small>Local profile</small></div></div>
+  </div>
+</aside>
+<div id="shade"></div>
+<main>
+  <header>
+    <button id="expand" title="Open sidebar" aria-controls="sidebar"><i data-lucide="panel-left"></i></button>
+    <button id="model"><span>Nomi 9B</span><i data-lucide="chevron-down"></i></button>
+    <small id="state" role="status"></small>
+    <button id="quiet" hidden title="Stop audio and keep generating text"><i data-lucide="volume-x"></i></button>
+    <button id="standby" hidden title="Return to wake word standby">Standby</button>
+    <button id="clock" hidden></button>
+    <button id="wake" aria-pressed="false" aria-live="polite" title="Enable hands-free voice">Hey Nomi</button>
+    <button id="resetDemo" title="Clear presentation"><i data-lucide="rotate-ccw"></i></button>
+    <button id="fullscreen" title="Full screen"><i data-lucide="maximize"></i></button>
+    <button id="private" title="Start temporary chat" aria-pressed="false"><i data-lucide="message-circle-dashed"></i></button>
+    <button id="theme" title="Switch theme"></button>
+    <button id="more" title="Chat options"><i data-lucide="ellipsis"></i></button>
+  </header>
+  <div id="log" role="log" aria-label="Conversation" aria-relevant="additions" tabindex="0"></div>
+  <section class="compose-area" aria-label="Message composer">
+    <button id="latest" title="Jump to latest reply" hidden><i data-lucide="arrow-down"></i></button>
+    <div id="intro">
+      <div class="art" aria-hidden="true">
+        <canvas></canvas>
+        <span class="mark"></span>
+      </div>
+      <h1>How can I help you today?</h1>
+    </div>
+    <div id="caption" hidden dir="auto"></div>
+    <div id="composer">
+      <div id="attachment" hidden></div>
+      <textarea rows="1" placeholder="Ask Nomi anything…" aria-label="Message Nomi" dir="auto"></textarea>
+      <div class="tools">
+        <input type="file" id="file" accept=".txt,.md,.csv,.pdf,.docx,.pptx" hidden>
+        <input type="file" id="import" accept=".txt,.md,.csv,.pdf,.docx,.pptx" hidden>
+        <button id="add" title="Attach a document"><i data-lucide="plus"></i></button>
+        <button id="tool" title="Prompt tools"><i data-lucide="sliders-horizontal"></i>Tools</button>
+        <span id="voiceCue" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <button id="mic" title="Dictate message"><i data-lucide="mic"></i></button>
+        <button id="action" title="Start voice chat"></button>
+      </div>
+    </div>
+    <div id="ideas" aria-label="Prompt starters">
+      <button><i data-lucide="book-open"></i>Study plan</button>
+      <button><i data-lucide="file-text"></i>Summarize</button>
+      <button><i data-lucide="layers"></i>Quiz me</button>
+      <button><i data-lucide="lightbulb"></i>Brainstorm</button>
+      <button><i data-lucide="code-xml"></i>Code</button>
+    </div>
+  </section>
+  <footer><button id="connection">Checking…</button><span id="metrics">Nomi can make mistakes. Check important information.</span></footer>
+</main>
+<dialog aria-labelledby="dialogTitle"></dialog>
+<div id="notice" hidden role="status"></div>
+</body></html>

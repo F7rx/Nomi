@@ -1,0 +1,159 @@
+{
+  "id": "NomiCampusDesk01",
+  "name": "Nomi | Student services",
+  "nodes": [
+    {
+      "id": "c0da41ee-9010-4a9d-8022-9613bb0fd070",
+      "name": "Voice transcript",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        260
+      ],
+      "webhookId": "cb2dba0c-2407-46ce-81b6-bc9bd94120bb",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nomi-campus",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {}
+      }
+    },
+    {
+      "id": "c0da41ee-9010-4a9d-8022-9613bb0fd071",
+      "name": "Retrieve guides and session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:13221/stage/retrieve",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 105000
+        }
+      }
+    },
+    {
+      "id": "c0da41ee-9010-4a9d-8022-9613bb0fd072",
+      "name": "Qwen 3.5 via local Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:13221/stage/plan",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 105000
+        }
+      }
+    },
+    {
+      "id": "c0da41ee-9010-4a9d-8022-9613bb0fd073",
+      "name": "Policy gate and business tools",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:13221/stage/act",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 105000
+        }
+      }
+    },
+    {
+      "id": "c0da41ee-9010-4a9d-8022-9613bb0fd074",
+      "name": "Return verified reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:13221/stage/reply",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 105000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Voice transcript": {
+      "main": [
+        [
+          {
+            "node": "Retrieve guides and session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve guides and session": {
+      "main": [
+        [
+          {
+            "node": "Qwen 3.5 via local Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qwen 3.5 via local Ollama": {
+      "main": [
+        [
+          {
+            "node": "Policy gate and business tools",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Policy gate and business tools": {
+      "main": [
+        [
+          {
+            "node": "Return verified reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Casablanca",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

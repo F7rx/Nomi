@@ -1,0 +1,20 @@
+{
+  "name": "nomi-9b",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test remote/*.test.mjs campus/test/*.test.mjs",
+    "start": "node remote/rehearse.mjs --open"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "^4.30.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@highlightjs/cdn-assets": "^11.13.0",
+    "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
+    "lucide": "^1.94.0",
+    "marked": "^18.4.2",
+    "pdfjs-dist": "^6.5.438",
+    "ws": "^8.23.4"
+  }
+}

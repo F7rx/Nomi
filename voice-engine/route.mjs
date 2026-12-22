@@ -1,0 +1,26 @@
+import {existsSync} from 'node:fs'
+
+const shared=['../campus/ai.mjs','../campus/weights/kokoro/onnx/model_quantized.onnx','../campus/node_modules/kokoro-js/package.json'].every(f=>existsSync(new URL(f,import.meta.url)))
+export const installed=shared||['engine.mjs','kokoro/onnx/model_quantized.onnx','node_modules/kokoro-js/package.json'].every(f=>existsSync(new URL(f,import.meta.url)))
+let tail=Promise.resolve(),pending=0
+export async function voiceResponse(input,res,json){
+  const {text,voice,rate}=input
+  if(!['af_heart','am_michael','af_bella'].includes(voice)||typeof text!=='string'||!text.trim()||text.length>260||!Number.isFinite(rate)||rate<0.5||rate>2)return json({},400)
+  if(pending>=6)return json({},429)
+  pending++
+  const job=tail.then(async()=>{
+    if(res.destroyed)return
+    const render=shared?(await import('../campus/ai.mjs')).speak:(await import('./engine.mjs')).render
+    if(res.destroyed)return
+    return render(text,voice,rate)
+  })
+  tail=job.catch(()=>{})
+  try{
+    const audio=await job
+    if(!audio||res.destroyed)return
+    res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':audio.length})
+    res.end(audio)
+  }catch{
+    if(!res.destroyed)json({error:'Local Kokoro unavailable'},503)
+  }finally{pending--}
+}

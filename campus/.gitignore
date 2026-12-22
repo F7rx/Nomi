@@ -1,0 +1,16 @@
+node_modules/
+.runtime/
+weights/
+automation/
+.env
+*.env
+*.sqlite*
+*.gguf
+*.part
+*.log
+*.zip
+.venv/
+!.env.example
+!data/
+!data/*.md
+!data/*.json

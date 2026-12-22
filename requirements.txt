@@ -1,0 +1,3 @@
+# Windows x64, Node.js 24 and Ollama. No Python packages are needed.
+# Setup-Nomi.cmd installs the locked npm dependencies from package.json,
+# campus/package.json and campus/workflow-engine/package.json.

@@ -1,0 +1,1 @@
+{"name":"nomi-campus","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test test/*.test.mjs","models":"node models.mjs"},"dependencies":{"qrcode":"1.5.4","kokoro-js":"1.2.1","@huggingface/transformers":"3.8.1"}}

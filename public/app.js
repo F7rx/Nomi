@@ -1,0 +1,1444 @@
+import {enableAudio,neuralSynth,voiceChoices,loadCue,playCue} from './neural.js'
+import {voiceCommand,speechStream,metrics,context} from './live.js'
+import {wakeLoop,pack,practiceWake,pauseRequest} from './wake.js'
+import {localRecognizer,localVoices} from './local-voice.js'
+import {marked} from '/marked.js'
+import {workspace} from './study.js'
+import {command,semantic,chatDrafts,searchChats} from './logic.js'
+import {capture,extract} from './library.js'
+const $=s=>document.querySelector(s)
+const el=(tag,text,parent)=>{
+  const item=document.createElement(tag)
+  item.textContent=text
+  parent?.append(item)
+  return item
+}
+const icon=name=>'<i data-lucide="'+name+'"></i>'
+function render(root=document){
+  lucide.createIcons({root})
+  // Keep Lucide from rebuilding existing icons in long conversations.
+  for(const svg of root.querySelectorAll('svg[data-lucide]'))svg.removeAttribute('data-lucide')
+}
+const dialog=$('dialog'), input=$('textarea'), log=$('#log'), action=$('#action')
+const prefs=Object.create(null)
+const stored=window.localStorage
+for(const k of ['theme','language','volume','rate','voiceName'])Object.defineProperty(prefs,k,{get:()=>stored[k],set:v=>{stored[k]=v}})
+const mobile=()=>matchMedia('(max-width:800px)').matches
+let chats=[], current, busy, attachment='', timer, listening, speaking, voice=false
+let image='',lastStats={},followup
+let attachmentName='',readingFile=null
+const drafts=chatDrafts()
+const unsavedBranches=new Map()
+const hasDraft=()=>!!(input.value||attachment||image||readingFile)
+const nearBottom=()=>log.scrollHeight-log.scrollTop-log.clientHeight<64
+const latest=$('#latest')
+const updateLatest=()=>{latest.hidden=nearBottom()}
+function jumpToEnd(){
+  log.scrollTop=log.scrollHeight
+  updateLatest()
+}
+latest.onclick=jumpToEnd
+log.addEventListener('scroll',updateLatest,{passive:true})
+new ResizeObserver(updateLatest).observe(log)
+async function api(path,data){
+  const res=await fetch('/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+  if(!res.ok) throw Error('Request failed')
+  return res.json()
+}
+const config=await api('config')
+const student=config.services?await import('./student.js'):null
+function showService(article,service){
+ if(!student||!service)return
+ const save=current.temporary||present?null:text=>desk.edit({kind:'task',text},()=>notice('Study task saved.'))
+ return student.evidence(article,service,save)
+}
+const playbackLanguage=()=>prefs.language||(config.kokoro?'en-US':navigator.language)
+const availableVoices=lang=>voiceChoices(config,lang,localVoices(window.speechSynthesis,lang))
+if(config.kokoro){
+  const unlock=()=>enableAudio()
+  document.addEventListener('pointerdown',unlock,{once:true})
+  document.addEventListener('keydown',unlock,{once:true})
+}
+prefs.mode='local'
+const present=window.location.pathname==='/present'
+document.body.classList.toggle('present',present)
+const connection=$('#connection')
+let offline=false,checking=false,nextCheck
+async function checkLink(){
+  if(checking)return
+  clearTimeout(nextCheck)
+  if(document.hidden){nextCheck=setTimeout(checkLink,10000);return}
+  checking=true
+  const start=performance.now()
+  let h
+  try{
+    const r=await fetch('/health',{signal:AbortSignal.timeout(10000)})
+    if(r.ok)h=await r.json()
+  }catch{}
+  const elapsed=Math.round(performance.now()-start)
+  const wasOffline=offline
+  if(h&&warming!==!!h.warming){
+    warming=!!h.warming
+    update()
+  }
+  offline=!h?.warming&&!h?.models?.includes(config.model)
+  connection.dataset.state=offline?'offline':h?.warming?'warming':'online'
+  connection.textContent=offline?'Offline · Retry':h?.warming?'Warming up':(config.remote?'Desktop':'Local')+' · '+elapsed+' ms'
+  connection.title=offline?'Check the model connection again':'Model check took '+elapsed+' ms. Click to refresh.'
+  if(wasOffline!==offline){
+    if(offline&&prefs.mode==='local'){wake.disable();stop(false)}
+    if(!offline)watchPower()
+    update()
+    if(!offline&&prefs.mode==='local')notice(hasDraft()?'Reconnected. Your draft is ready to send.':'Model reconnected.')
+  }
+  checking=false
+  nextCheck=setTimeout(checkLink,offline?4000:20000)
+}
+connection.onclick=checkLink
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkLink()})
+$('#present').onclick=()=>{
+  if(busy)return notice('Wait for this reply or press Stop before presenting.')
+  wake.disable()
+  stop()
+  window.open('/present','_blank','noopener')
+}
+$('#fullscreen').onclick=async()=>{
+  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+  catch{notice('Use F11 for full screen.')}
+}
+$('#resetDemo').onclick=()=>{
+  if(busy)return notice('Stop the current reply first.')
+  if(current.messages.length||input.value||attachment){
+    modal('Clear this presentation?')
+    option('Clear and start again',()=>openChat(),'rotate-ccw')
+  }else openChat()
+}
+
+let warming=config.warming
+async function pollWarmup(){
+  if(!warming)return
+  try{
+    const health=await api('health')
+    warming=!!health.warming
+    update()
+  }catch{ $('#state').textContent='Reconnecting…' }
+  if(warming)setTimeout(pollWarmup,1500)
+}
+const account=config.email.split('@')[0]||'Local user'
+$('#account').textContent=present?'':config.email||account
+$('#avatar').textContent=present?'':account.split(/[. ]/).map(x=>x[0]).join('').slice(0,2).toUpperCase()
+function sidebar(open){
+  document.body.classList.toggle('closed',!open)
+  $('#sidebar').inert=!open||present
+  $('main').inert=mobile()&&open&&!present
+  $('#expand').setAttribute('aria-expanded',String(open))
+}
+sidebar(!mobile())
+matchMedia('(max-width:800px)').addEventListener('change',()=>sidebar(!mobile()))
+$('#expand').onclick=()=>{sidebar(true);$('#collapse').focus()}
+$('#collapse').onclick=$('#shade').onclick=()=>{sidebar(false);$('#expand').focus()}
+$('#recents').onclick=event=>{
+  const history=$('#history')
+  history.hidden=!history.hidden
+  event.currentTarget.setAttribute('aria-expanded',String(!history.hidden))
+}
+function theme(){
+  const light=prefs.theme==='light'
+  document.body.classList.toggle('light',light)
+  $('#theme').innerHTML=icon(light?'moon':'sun')
+  $('#theme').title=light?'Use dark theme':'Use light theme'
+  render()
+}
+$('#theme').onclick=()=>{
+  prefs.theme=prefs.theme==='light'?'dark':'light'
+  theme()
+  if(reduceMotion.matches&&phase)drawVoice(performance.now())
+}
+theme()
+// The same voice graphic follows the interaction from the welcome view into the chat.
+const scene=document.createElement('div')
+scene.id='voiceScene'
+scene.hidden=true
+scene.innerHTML='<canvas aria-hidden="true"></canvas><span class="mark" aria-hidden="true"></span><div role="status"></div>'
+$('#intro').before(scene)
+const surface=scene.querySelector('canvas'),pen=surface.getContext('2d')
+const reduceMotion=matchMedia('(prefers-reduced-motion:reduce)')
+// The original ribbon rests behind the logo and reacts to typing. Stop drawing
+// when it's offscreen, a panel covers it, or the voice visualizer takes over.
+function welcomeWave(canvas){
+  const ctx=canvas.getContext('2d')
+  if(!ctx)return
+  let visible=false,animation,last=0,pulse=0,pointer=0,drift=0
+  function draw(now){
+    if(!reduceMotion.matches){
+      animation=requestAnimationFrame(draw)
+      if(now-last<40)return
+    }
+    last=now
+    const width=canvas.clientWidth,height=canvas.clientHeight
+    if(!width||!height)return
+    const d=Math.min(2,devicePixelRatio||1)
+    if(canvas.width!==Math.round(width*d)||canvas.height!==Math.round(height*d)){
+      canvas.width=Math.round(width*d)
+      canvas.height=Math.round(height*d)
+    }
+    ctx.setTransform(d,0,0,d,0,0)
+    ctx.clearRect(0,0,width,height)
+    const t=reduceMotion.matches?0:now/1850
+    pulse*=.89
+    drift+=(pointer-drift)*.07
+    const amplitude=height*(.30+(reduceMotion.matches?0:pulse*.08))
+    const bands=32
+    ctx.strokeStyle=document.body.classList.contains('light')?'black':'white'
+    // The spread of each strand peaks between the logo and each outside edge.
+    for(let band=0;band<bands;band++){
+      const f=band/(bands-1)
+      ctx.globalAlpha=.14+.34*Math.pow(Math.abs(f*2-1),3)
+      ctx.lineWidth=band===0||band===bands-1?1.05:.72
+      ctx.beginPath()
+      for(let i=0;i<=240;i++){
+        const x=i/120-1
+        const envelope=Math.sin(Math.PI*x)**2
+        const phase=x*10.2+f*3.7+t*.87+(reduceMotion.matches?0:drift*.26)
+        const wave=Math.sin(phase)*(.64+.36*f)+Math.cos(x*6-t+f*2)*.22
+        const y=amplitude*(envelope*wave+.17*Math.sin(x*7+t*.63))
+        ctx.lineTo(width*i/240,height/2+y)
+      }
+      ctx.stroke()
+    }
+  }
+  function sync(){
+    cancelAnimationFrame(animation)
+    if(visible&&!document.hidden&&!dialog.open)draw(performance.now())
+  }
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(canvas)
+  new ResizeObserver(sync).observe(canvas)
+  new MutationObserver(sync).observe(dialog,{attributes:true,attributeFilter:['open']})
+  document.addEventListener('visibilitychange',sync)
+  reduceMotion.addEventListener('change',sync)
+  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']})
+  input.addEventListener('input',()=>{pulse=1})
+  canvas.onpointermove=e=>{pointer=e.offsetX/canvas.clientWidth*2-1}
+  canvas.onpointerleave=()=>{pointer=0}
+}
+welcomeWave($('.art canvas'))
+let phase='',frame,phaseStart=0,energy=0,lastDraw=0
+function voiceMotion(){
+  const state=document.body.dataset.wake
+  const next=document.hidden||dialog.open?'':speaking?.started?'Speaking':
+    listening?.label==='Transcribing'?'Transcribing':listening?'Listening':
+    state==='Mhm?'?'Mhm?':state==='Hearing'?'Listening':state==='Ask now'?'Ask away':
+    state==='Follow-up'||state==='Get ready'?'Your turn':
+    (busy?.handsFree||speaking)&&!busy?.signal.aborted?'Thinking':''
+  const label=scene.querySelector('div')
+  const hint=next==='Speaking'&&state==='Speaking'?'Speaking · interrupt anytime':next==='Your turn'?'Listening for your next question':next
+  if(label.textContent!==hint)label.textContent=hint
+  if(phase===next)return
+  const pinned=log.scrollHeight-log.scrollTop-log.clientHeight<64
+  phase=next
+  scene.hidden=!phase
+  document.body.dataset.voice=phase
+  cancelAnimationFrame(frame)
+  if(phase){
+    phaseStart=performance.now()
+    energy=0
+    drawVoice(phaseStart)
+  }
+  if(pinned)log.scrollTop=log.scrollHeight
+}
+function drawVoice(now){
+  if(!phase||document.hidden)return
+  const still=reduceMotion.matches
+  if(!still){
+    frame=requestAnimationFrame(drawVoice)
+    if(now!==phaseStart&&now-lastDraw<30)return
+  }
+  lastDraw=now
+  const w=surface.clientWidth,h=surface.clientHeight,d=Math.min(2,window.devicePixelRatio||1)
+  if(!w||!h||!pen)return
+  if(surface.width!==Math.round(w*d)||surface.height!==Math.round(h*d)){
+    surface.width=Math.round(w*d);surface.height=Math.round(h*d)
+  }
+  const t=still?1:(now-phaseStart)/1000
+  const talk=phase==='Speaking',think=phase==='Thinking'||phase==='Transcribing'
+  const meter=document.body.style.getPropertyValue(talk?'--level':'--mic-level')
+  energy+=((still ? .35 : meter ? Number(meter):.29+.18*Math.sin(t*(think?4:6)))-energy)*.32
+  const r=Math.min(h*.3,w*.093),half=w/2,flash=still?0:Math.exp(-t*3.8)
+  const light=document.body.classList.contains('light')
+  const colors=light?['#000000','#404040','#676767']:['#ffffff','#d7d7d7','#b2b2b2']
+  const accent=think?colors[1]:colors[0]
+  pen.setTransform(d,0,0,d,half,h/2)
+  const glow=pen.createRadialGradient(0,0,r*.24,0,0,r*2.7)
+  glow.addColorStop(0,accent+'57');glow.addColorStop(.55,colors[1]+'19');glow.addColorStop(1,colors[1]+'00')
+  pen.clearRect(-half,-h/2,w,h)
+  pen.fillStyle=glow
+  pen.fillRect(-half,-h/2,w,h)
+  pen.lineCap='round'
+  for(const side of [-1,1]){
+    const g=pen.createLinearGradient(side*r,0,side*half,0)
+    g.addColorStop(0,accent+'00');g.addColorStop(.14,accent);g.addColorStop(.52,colors[1]);g.addColorStop(1,colors[2]+'00')
+    pen.strokeStyle=g
+    for(let band=0;band<17;band++){
+      const f=band/16
+      pen.globalAlpha=.12+.44*Math.pow(1-f,2)
+      pen.lineWidth=band===0?1.5:.85
+      pen.beginPath()
+      for(let x=0;x<=120;x++){
+        const u=x/120,angle=u*10-t*(think?3:2.4)+f*2.6+side*.6
+        const height=h*(.15+.28*energy+flash*.21)*Math.pow(Math.sin(Math.PI*u),1.2)
+        const y=height*(Math.sin(angle)*.76+Math.sin(1.85*angle+side*t*.6)*.24)
+        pen.lineTo(side*(r+(half-r)*u),y)
+      }
+      pen.stroke()
+    }
+  }
+  pen.strokeStyle=accent
+  if(flash>.01){pen.globalAlpha=flash;pen.lineWidth=1.5;pen.beginPath();pen.arc(0,0,r*(.88+t*1.55),0,2*Math.PI);pen.stroke()}
+  for(let i=0;i<9;i++){
+    const f=i/9
+    pen.globalAlpha=.27+.35*(1-f)
+    pen.lineWidth=i?1:1.6
+    pen.strokeStyle=i%3===0?colors[1]:accent
+    pen.beginPath()
+    for(let j=0;j<=96;j++){
+      const a=j*Math.PI/48
+      const radius=r*(1+f*.26+energy*.10+(.046+energy*.08)*Math.sin(3*a+t*3+f*4)+.04*Math.cos(5*a-t*2))
+      pen.lineTo(radius*Math.cos(a),radius*Math.sin(a))
+    }
+    pen.stroke()
+  }
+  pen.globalAlpha=1
+}
+document.addEventListener('visibilitychange',voiceMotion)
+dialog.addEventListener('close',voiceMotion)
+reduceMotion.addEventListener('change',()=>{cancelAnimationFrame(frame);drawVoice(performance.now())})
+new ResizeObserver(()=>{if(phase&&reduceMotion.matches)drawVoice(performance.now())}).observe(scene)
+
+function notice(msg){
+  clearTimeout(timer)
+  $('#notice').textContent=msg
+  $('#notice').hidden=false
+  timer=setTimeout(()=>$('#notice').hidden=true,4200)
+}
+function button(parent,label,fn,symbol){
+  const b=el('button',label,parent)
+  if(symbol)b.insertAdjacentHTML('afterbegin',icon(symbol))
+  b.onclick=fn
+  b.title=label
+  return b
+}
+function modal(title){
+  if(followup)stop()
+  dialog.replaceChildren()
+  const heading=el('h2','',dialog)
+  el('span',title,heading).id='dialogTitle'
+  button(heading,'',()=>dialog.close(),'x').ariaLabel='Close'
+  dialog.showModal()
+  dialog.scrollTop=0
+  wake.sync()
+  voiceMotion()
+  render()
+}
+dialog.onclick=e=>{if(e.target===dialog && !dialog.matches(':hover')) dialog.close()}
+function option(label,fn,symbol){
+  const b=button(dialog,label,()=>{dialog.close();fn()},symbol)
+  render()
+  return b
+}
+function historyList(parent,items){
+  parent.replaceChildren()
+  if(!items.length) el('p',parent===$('#history')?'No chats yet':'No matching chats',parent)
+  for(const {chat:c,index,snippet} of items){
+    const latestChat=()=>c.id===current.id?current:unsavedBranches.get(c.id)||chats.find(chat=>chat.id===c.id)
+    const row=el('div','',parent)
+    if(c.id===current?.id)row.className='current'
+    const open=button(row,c.title,()=>{
+      const show=()=>{
+        if(index===undefined)return
+        const match=log.children[index]
+        match?.scrollIntoView({block:'center'})
+        match?.classList.add('match')
+        setTimeout(()=>match?.classList.remove('match'),2500)
+      }
+      if(c.id===current?.id){
+        dialog.close()
+        if(mobile())sidebar(false)
+        show()
+      }else{
+        const chat=latestChat()
+        if(chat)navigate(structuredClone(chat),show)
+        else notice('This chat is no longer available.')
+      }
+    })
+    if(snippet)el('small',snippet,open)
+    if(drafts.has(c.id))el('span','Draft',row).className='draft-tag'
+    if(c.id===current?.id)open.setAttribute('aria-current','page')
+    button(row,'',()=>options(latestChat()),'ellipsis').ariaLabel='Options for '+c.title
+  }
+  render()
+}
+function recentChats(){
+  historyList($('#history'),[...unsavedBranches.values(),...chats].map(chat=>({chat})))
+}
+let refreshNumber=0
+async function refresh(){
+  const number=++refreshNumber
+  const saved=await api('chats')
+  if(number!==refreshNumber)return
+  chats=saved
+  recentChats()
+}
+function options(c){
+  if(!c)return notice('This chat is no longer available.')
+  if(busy && current.id===c.id)return notice('Stop the reply before editing this chat.')
+  modal('Chat options')
+  if(c.branch&&!c.temporary){
+    option('Discard branch draft',()=>{
+      modal('Discard this branch?')
+      el('p','The original chat will stay in your history.',dialog)
+      option('Discard branch',()=>{
+        unsavedBranches.delete(c.id)
+        drafts.remove(c.id)
+        if(current.id===c.id)openChat(null,true)
+        else recentChats()
+      },'trash-2')
+    },'trash-2')
+    return
+  }
+  if(!c.messages.length){
+    if(!present){
+      option(current.temporary?'Leave temporary chat':'Start temporary chat',()=>$('#private').click(),'message-circle-dashed')
+      option('Search chats',()=>$('#search').click(),'search')
+    }
+    option('Keyboard shortcuts',shortcuts,'keyboard')
+    return
+  }
+  option('Print or save PDF',()=>{
+    if(c.id===current.id)window.print()
+    else navigate(structuredClone(c),()=>window.print())
+  },'printer')
+  if(c.temporary){option('Discard temporary chat',()=>navigate(),'trash-2');return}
+  option('Branch conversation',()=>branch(c,c.messages.length),'git-branch')
+  option('Rename',()=>{
+    modal('Rename chat')
+    const name=el('input','',dialog)
+    name.ariaLabel='Chat name'
+    name.value=c.title
+    name.maxLength=100
+    name.select()
+    const save=option('Save',async()=>{
+      if(!name.value.trim())return
+      const title=name.value.trim()
+      await api('rename',{id:c.id,title})
+      c.title=title
+      if(current.id===c.id)current.title=c.title
+      await refresh()
+    },'check')
+    name.onkeydown=e=>{if(e.key==='Enter')save.click()}
+  },'pencil')
+  option('Export as text',()=>{
+    const a=el('a')
+    a.href=URL.createObjectURL(new Blob([c.messages.map(m=>(m.role==='user'?'You':'Nomi')+'\n'+m.content).join('\n\n')],{type:'text/plain'}))
+    a.download='Nomi.txt'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  },'download')
+  option('Delete',()=>{
+    modal('Delete this chat?')
+    el('p',c.title,dialog)
+    option('Delete permanently',async()=>{
+      await api('delete',{id:c.id})
+      if(current.id===c.id)openChat(null,true)
+      drafts.remove(c.id)
+      await refresh()
+    },'trash-2')
+  },'trash-2')
+}
+$('#more').onclick=()=>options(current)
+function shortcuts(){
+  modal('Keyboard shortcuts')
+  const keys=[['Send','Enter'],['New line','Shift + Enter'],['Stop voice or reply','Esc']]
+  if(!present)keys.push(['New chat','Ctrl + I'],['Search chats','Ctrl + K'])
+  for(const [action,key] of keys)el('kbd',key,el('p',action,dialog))
+}
+$('#search').onclick=()=>{
+  if(present)return
+  modal('Search chats')
+  const q=el('input','',dialog), results=el('nav','',dialog)
+  q.placeholder='Search titles and messages'
+  q.ariaLabel=q.placeholder
+  let queryVersion=0
+  q.oninput=()=>{
+    queryVersion++
+    historyList(results,searchChats(chats,q.value))
+  }
+  q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)results.querySelector('button')?.click()}
+  const smart=config.embed&&button(dialog,'Semantic search',async()=>{
+    if(!q.value.trim())return
+    const version=++queryVersion
+    results.textContent='Searching with local embeddings…'
+    try{
+      const ranked=await semantic(chats.map(c=>({c,text:c.title+' '+c.messages.map(m=>m.content).join(' ')})),q.value,api)
+      if(version===queryVersion&&q.isConnected)historyList(results,ranked.map(r=>({chat:r.c})))
+    }catch{if(version===queryVersion)results.textContent='Cannot reach '+config.embed+'. Type to use keyword search.'}
+  },'sparkles')
+  if(smart)results.before(smart)
+  q.oninput()
+  q.focus()
+}
+function branch(c,count,after){
+  if(busy)return notice('Stop the current reply before branching.')
+  if(current.temporary&&hasDraft())return notice('Finish your temporary draft before branching.')
+  if(current.temporary&&!c.temporary){
+    return navigate(c,()=>branch(c,count,after))
+  }
+  const next=structuredClone(c)
+  next.id=crypto.randomUUID()
+  next.branch=!c.temporary
+  next.messages=next.messages.slice(0,count)
+  next.title='Branch · '+c.title.slice(0,44)
+  if(c.temporary){
+    modal('Replace temporary messages?')
+    el('p','Continuing from here removes the selected message and everything after it. This chat is not saved.',dialog)
+    option('Replace and continue',()=>{openChat(next);after?.()},'rotate-ccw')
+    option('Keep conversation',()=>{},'arrow-left')
+    return
+  }
+  openChat(next)
+  notice('New branch. Send a message to save it.')
+  after?.()
+}
+function format(out,text){
+  out.className='markdown'
+  out.innerHTML=DOMPurify.sanitize(marked.parse(text),{
+    ALLOWED_TAGS:['p','strong','em','blockquote','li','ol','ul','pre','code','table','thead','tbody','tr','th','td','h1','h2','h3','h4','hr','br','del'],
+    ALLOWED_ATTR:[]
+  })
+  for(const code of out.querySelectorAll('pre code')){
+    if(code.textContent.length<12000)hljs.highlightElement(code)
+    const copy=button(code.parentElement,'Copy code',async()=>{await navigator.clipboard.writeText(code.textContent);notice('Copied')})
+    code.before(copy)
+  }
+}
+function editPrompt(prompt){
+  const file=prompt.file
+  input.value=file?prompt.content.slice(0,file.offset):prompt.content
+  if(file){
+    attachment=prompt.content.slice(file.offset)
+    preview(file.name)
+  }
+  update()
+  input.focus()
+}
+function retryReply(index){
+  if(busy||hasDraft())return notice('Finish your current draft or reply first.')
+  if(prefs.mode==='local'&&(offline||warming)){checkLink();return notice('Wait for the model to be ready.')}
+  const prompt=current.messages[index-1]
+  if(!prompt)return
+  branch(current,index-1,()=>{
+    editPrompt(prompt)
+    if(prompt.hadImage)return notice('Reattach the original image before sending.')
+    send()
+  })
+}
+function incomplete(article,m,index){
+  if(!m.incomplete)return
+  const row=el('div',m.limit?'Reply reached the length limit.':'Reply interrupted.',article)
+  row.className='interrupted'
+  button(row,current.temporary?'Retry':'Retry in new branch',()=>retryReply(index),'refresh-cw')
+}
+function message(m,index=current.messages.length-1){
+  const article=el('article','',log)
+  article.className=m.role
+  if(m.role==='assistant'){
+    const bar=el('div','',article)
+    bar.className='bar'
+    bar.innerHTML='<span class="mark"></span><strong>Nomi</strong>'
+    button(bar,'',()=>speak(m.content),'volume-2').title='Read aloud'
+    button(bar,'',async()=>{await navigator.clipboard.writeText(m.content);notice('Copied')},'copy').title='Copy'
+    if(!current.temporary)button(bar,'',()=>branch(current,index+1),'git-branch').title='Branch here'
+    if(index>0)button(bar,'',()=>retryReply(index),'refresh-cw').title=current.temporary?'Regenerate':'Regenerate in new branch'
+    if(!current.temporary&&index>0){
+      button(bar,'',()=>{
+        const question=current.messages[index-1].content.split('\n')[0]
+        const answer=content.innerText.replace(/^Copy code\s*$/gm,'').trim()
+        desk.edit({kind:'card',text:question,answer},()=>notice('Flashcard saved.'))
+      },'layers').title='Make flashcard'
+    }
+    button(bar,'',()=>artifact(m.content),'panel-right').title='Open reading panel'
+  }
+  const content=el('div',m.file?m.content.slice(0,m.file.offset):m.content,article)
+  content.dir='auto'
+  if(m.role==='assistant'&&m.content){format(content,m.content);showService(article,m.service)}
+  if(m.role==='user'){
+    if(m.file){
+      const file=el('details','',article)
+      el('summary',m.file.name,file)
+      el('pre',m.content.slice(m.file.offset).trim(),file)
+    }
+    button(article,current.temporary?'Edit message':'Edit in branch',()=>branch(current,index,()=>editPrompt(m)),'pencil')
+  }else incomplete(article,m,index)
+  return content
+}
+function navigate(c,after){
+  const go=()=>{openChat(c);after?.()}
+  if(current.temporary&&(current.messages.length||hasDraft())){
+    modal('Leave temporary chat?')
+    el('p','This conversation and its draft will be discarded.',dialog)
+    option('Discard and continue',go,'trash-2')
+    option('Stay here',()=>{},'arrow-left')
+  }else go()
+}
+function openChat(c,discard=false){
+  if(!discard&&current&&!current.temporary){
+    drafts.keep(current,{text:input.value,attachment,image,attachmentName:readingFile?'':attachmentName})
+    if(current.branch){
+      if(drafts.has(current.id))unsavedBranches.set(current.id,current)
+      else unsavedBranches.delete(current.id)
+    }
+  }
+  stop()
+  lastStats={}
+  $('#metrics').textContent=present?'Presentation · Temporary chat':'Nomi can make mistakes. Check important information.'
+  dialog.close()
+  if(mobile())sidebar(false)
+  current=c||{id:crypto.randomUUID(),messages:[],title:''}
+  if(present)current.temporary=true
+  $('main').classList.toggle('chat',!!current.messages.length)
+  $('#private').classList.toggle('active',!!current.temporary)
+  $('#private').setAttribute('aria-pressed',String(!!current.temporary))
+  $('#private').title=current.temporary?'Leave temporary chat':'Start temporary chat'
+  $('#intro h1').textContent=present?'Ask Nomi a question':current.temporary?'Temporary chat':'How can I help you today?'
+  if(current.temporary&&!present)$('#metrics').textContent='Temporary chat · No history or saved memories'
+  log.tabIndex=current.messages.length?0:-1
+  log.replaceChildren()
+  current.messages.forEach(message)
+  const draft=drafts.take(current)
+  input.value=draft?.text||''
+  clearFile()
+  if(draft?.attachmentName){
+    attachment=draft.attachment
+    image=draft.image
+    preview(draft.attachmentName)
+  }
+  update()
+  recentChats()
+  jumpToEnd()
+}
+$('#fresh').onclick=()=>navigate(null,()=>input.focus())
+$('#private').onclick=()=>navigate(current.temporary?null:{id:crypto.randomUUID(),temporary:true,messages:[],title:''})
+function update(){
+  wake.sync()
+  input.style.height='auto'
+  input.style.height=input.scrollHeight+'px'
+  const loading=warming&&prefs.mode==='local'
+  action.disabled=!!readingFile&&!busy&&!listening&&!speaking
+  document.body.classList.toggle('generating',!!busy)
+  document.body.classList.toggle('reading',!!speaking?.playing)
+  voiceMotion()
+  const active=busy||listening||speaking||followup
+  $('#quiet').hidden=!speaking
+  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading 9B…':listening?listening.label||'Listening':speaking?.playing?'Speaking':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
+  const ready=input.value.trim()||attachment||image
+  action.title=active?'Stop':readingFile?'Reading file':ready?'Send message':'Start voice chat'
+  const symbol=active?'square':ready?'arrow-up':'audio-lines'
+  if(action.dataset.icon!==symbol){
+    action.dataset.icon=symbol
+    action.innerHTML=icon(symbol)
+    render(action)
+  }
+  action.ariaLabel=action.title
+  document.body.classList.toggle('dictating',!!listening)
+  $('#mic').classList.toggle('active',!!listening)
+  $('#model span').textContent=prefs.mode==='local'?(config.model==='nomi-qwen3.5:9b'?'Nomi 9B':config.model):'Nomi Demo'
+  $('#model').title=present?'Refresh connection':prefs.mode==='local'?'Choose model · '+config.model:'Choose model'
+  connection.hidden=prefs.mode==='demo'
+}
+input.oninput=update
+input.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}
+}
+document.onkeydown=e=>{
+  if(e.key==='Escape'){
+    if(!dialog.open&&mobile()&&!document.body.classList.contains('closed'))return $('#collapse').click()
+    wake.disable();if(!dialog.open||speaking)stop()
+  }
+  if(dialog.open)return
+  if(present&&e.ctrlKey&&['k','i'].includes(e.key)){e.preventDefault();return}
+  if(e.ctrlKey&&['k','i'].includes(e.key)){e.preventDefault();$(e.key==='i'?'#fresh':'#search').click()}
+}
+function clearFile(){
+  readingFile=null
+  attachment=''
+  image=''
+  attachmentName=''
+  $('#file').value=''
+  $('#attachment').hidden=true
+}
+$('#add').onclick=()=>$('#file').click()
+function preview(name){
+  attachmentName=name
+  const box=$('#attachment')
+  box.hidden=false
+  box.replaceChildren()
+  if(image)el('img','',box).src=image
+  button(box,name,()=>{clearFile();update()},'x').title='Remove '+name
+  render()
+  update()
+}
+async function attach(file){
+  if(attachment||image||readingFile)return notice('Remove the current file before attaching another.')
+  if((!file||file.type.startsWith('image/'))&&!config.vision)return notice('This model accepts text and documents only.')
+  const token=readingFile={}
+  preview('Reading '+(file?.name||'screen')+'…')
+  try{
+    if(!file||file.type.startsWith('image/')){
+      const shot=await capture(file)
+      if(readingFile!==token)return
+      clearFile()
+      image=shot
+      preview('Image · local vision only')
+    }else{
+      const doc=await extract(file)
+      if(readingFile!==token)return
+      const content=doc.pages.map((p,i)=>'['+doc.text+' · '+doc.unit+' '+(i+1)+']\n'+p).join('\n')
+      if(content.length>64000)throw Error('Use Library to search this long document.')
+      clearFile()
+      attachment='\n\n'+content
+      preview(doc.text)
+    }
+  }catch(e){if(readingFile===token){clearFile();update();notice(e.message)}}
+}
+$('#file').onchange=()=>{if($('#file').files[0])attach($('#file').files[0])}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();if(!dialog.open&&e.dataTransfer.files.length)attach(e.dataTransfer.files[0])}
+const ideas=['Create a study plan for ','Summarize these notes in key points:\n','Quiz me on biology. Ask one question at a time and wait for my answer.','Brainstorm project ideas about ','Help me debug this code:\n']
+function promptFor(i){
+  if(input.value.trim())return notice('Finish your draft first.')
+  const timed=i===0&&student&&prefs.mode==='local'
+  input.value=timed?'Plan a 45 minute study session for SQL.':ideas[i]
+  input.focus()
+  if(timed)input.setSelectionRange(input.value.indexOf('SQL'),input.value.length-1)
+  if(i===2)input.setSelectionRange(input.value.indexOf('biology'),input.value.indexOf('biology')+7)
+  update()
+}
+const chips=[...document.querySelectorAll('#ideas button')]
+chips.forEach((b,i)=>b.onclick=()=>promptFor(i))
+$('#tool').onclick=()=>{
+  modal('Prompt tools')
+  if(student)option('Student services',()=>student.menu({modal,option,el,dialog,api,draft:text=>{
+    if(input.value.trim())return notice('Finish your draft first.')
+    input.value=text;update();input.focus()
+  }}),'graduation-cap')
+  if(config.vision)option('Capture one screen frame',()=>attach(),'monitor')
+  if(!present)option('Search documents',desk.library,'library')
+  if(!present)option('Daily briefing',desk.briefing,'sunrise')
+  chips.forEach((b,i)=>option(b.textContent,()=>promptFor(i)))
+}
+$('#model').onclick=()=>{
+  if(present)return checkLink()
+  modal('Choose a model')
+  option('Nomi Demo',()=>{prefs.mode='demo';update()},'message-circle')
+  el('small','Built-in examples and simple commands',dialog)
+  option(config.model,()=>{prefs.mode='local';update()},'cpu')
+  el('small',config.remote?'Powered by your desktop':'Running on this computer',dialog)
+}
+function demo(text){
+  if(/quiz me/i.test(text))return 'Here’s a sample biology question. Which part of a plant cell carries out photosynthesis? Choose the local model for a full quiz on your topic.'
+  if(/study plan/i.test(text)) return 'Try this 45-minute study session.\n\n1. Spend 5 minutes listing what you remember.\n2. Review the hardest topic for 15 minutes.\n3. Close your notes and practice for 20 minutes.\n4. Use the last 5 minutes to mark what needs more work tomorrow.'
+  if(/summarize/i.test(text))return text.split('\n').slice(1).join(' ').trim().match(/[^.!?]+[.!?]?/g)?.slice(0,2).join('').slice(0,600)||'Paste your notes on the next line for a short extract.'
+  if(/brainstorm/i.test(text))return 'Three project ideas to try\n\n• A flashcard app that repeats difficult questions\n• A calendar that finds gaps between classes\n• A voice-controlled revision timer'
+  if(/code|debug/i.test(text))return 'Start by reproducing the error with the smallest input possible. Check the expected output against the actual result, then test one change at a time. Switch to a local model for a code review.'
+  if(/\b(time|date|today)\b/i.test(text))return new Date().toLocaleString()
+  if(/calendar/i.test(text))return 'Open Calendar in the sidebar to check your school schedule and Microsoft connection.'
+  return 'Hi! I’m Nomi. In demo mode I can suggest a study plan, brainstorm project ideas or tell you the time. Choose a local model from the top menu for open-ended questions.'
+}
+async function send(auto=false,handsFree=false,stt){
+  if(busy||listening)return
+  if(readingFile)return notice('Wait for the file to finish loading.')
+  const question=input.value.trim()||(image?'Explain this image.':attachment?'Summarize this document.':'')
+  const text=question+attachment
+  if(!text)return
+  if(image&&prefs.mode!=='local')return notice('Choose the local model to analyze an image.')
+  const requested=!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
+  if(requested)return desk.edit(requested,()=>{input.value='';update();notice('Saved')})
+  if(!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
+  if(offline&&prefs.mode==='local'){checkLink();return notice('Model offline. Draft kept. Send again after reconnecting.')}
+  if(warming&&prefs.mode==='local')return notice('The model is loading. Your draft is safe.')
+  stop()
+  const shot=image.split(',')[1]
+  const started=performance.now(),local=prefs.mode==='local'
+  let showFirstAudio,serviceError=false
+  const stats={mode:local?(shot?config.vision:config.model):'Demo'}
+  $('#metrics').textContent=local?'Waiting for first text…':'Built-in example'
+  const c=current, task=busy=new AbortController()
+  task.handsFree=handsFree
+  let finished
+  task.finished=new Promise(resolve=>{finished=resolve})
+  const aloud=auto?(!handsFree||!muted):readTyped
+  const audio=aloud&&!document.hidden?playback(handsFree||(!auto&&present)?wakeLang:playbackLanguage(),auto&&!handsFree,()=>{
+    if(stats.audio!=null||current!==c)return
+    stats.audio=Math.round(performance.now()-started)
+    if(stats.total!=null)lastStats.audio=stats.audio
+    if(showFirstAudio){showFirstAudio(stats.audio);answer.service.metrics.audio=stats.audio}
+    if(local)$('#metrics').textContent=metrics(stats)
+  },handsFree):null
+  const user={role:'user',content:text}
+  if(attachment)user.file={name:attachmentName,offset:question.length}
+  if(image)user.hadImage=true
+  if(!c.title)c.title=(input.value.trim()||attachmentName||question).slice(0,52)
+  unsavedBranches.delete(c.id)
+  delete c.branch
+  c.messages.push(user)
+  input.value=''
+  clearFile()
+  $('main').classList.add('chat')
+  log.tabIndex=0
+  update()
+  message(user).parentElement.classList.add('new-turn')
+  const answer={role:'assistant',content:''}
+  const out=message(answer,c.messages.length)
+  out.parentElement.classList.add('new-turn')
+  out.parentElement.classList.add('pending')
+  out.className='waiting'
+  out.ariaLabel='Waiting for Nomi'
+  out.innerHTML='<span></span><span></span><span></span>'
+  render()
+  jumpToEnd()
+  function append(s){
+    if(!s)return
+    const follow=current===c&&nearBottom()
+    if(out.classList.contains('waiting')){
+      out.classList.remove('waiting')
+      out.removeAttribute('aria-label')
+    }
+    if(s&&stats.first==null){stats.first=Math.round(performance.now()-started);if(local&&current===c)$('#metrics').textContent=metrics(stats)}
+    answer.content+=s
+    out.textContent=answer.content
+    if(follow)jumpToEnd()
+  }
+  function consume(line){
+    const part=JSON.parse(line)
+    if(part.stage){out.textContent=part.stage+'…';out.className='checking';out.removeAttribute('aria-label');return}
+    if(part.error){serviceError=part.error==='services';throw Error()}
+    if(part.service){
+      out.classList.remove('checking')
+      answer.service=part.service
+      if(Number.isFinite(stt))answer.service.metrics.stt=stt
+    }
+    if(part.done){stats.done=true;stats.limited=part.done_reason==='length'}
+    if(part.eval_duration)stats.speed=(part.eval_count*1e9/part.eval_duration).toFixed(1)
+    const chunk=part.message?.content||''
+    append(chunk)
+    if(!task.signal.aborted)audio?.push(part.spoken||chunk)
+  }
+  try{
+    if(!c.temporary){await api('save',c);await refresh()}
+    if(local){
+      const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,spoken:handsFree}),signal:task.signal})
+      if(!res.ok)throw Error()
+      let buffer=''
+      for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
+        const lines=(buffer+chunk).split('\n')
+        buffer=lines.pop()
+        for(const line of lines)if(line)consume(line)
+      }
+      if(buffer)consume(buffer)
+      if(!answer.content||!stats.done)throw Error()
+    }else{
+      for(const part of demo(text).match(/\S+\s*/g)){
+        if(task.signal.aborted)break
+        append(part)
+        audio?.push(part)
+        await new Promise(resolve=>setTimeout(resolve,36))
+      }
+    }
+  }catch{
+    if(!task.signal.aborted){answer.incomplete=true;checkLink();out.classList.remove('checking');append(serviceError?'Student services could not verify this answer. Check Tools → Student services, then retry.':' Request interrupted. Retry when connected.')}
+  }finally{
+    if(!answer.content)append('Stopped.')
+    if(task.signal.aborted||stats.limited)answer.incomplete=true
+    if(stats.limited)answer.limit=true
+    const follow=current===c&&nearBottom()
+    if(current===c){
+      stats.total=Math.round(performance.now()-started)
+      lastStats={...stats}
+      $('#metrics').textContent=answer.incomplete?'Incomplete reply':local?metrics(lastStats):'Built-in example'
+    }
+    c.messages.push(answer)
+    out.parentElement.classList.remove('pending')
+    out.classList.remove('checking')
+    format(out,answer.content)
+    incomplete(out.parentElement,answer,c.messages.length-1)
+    if(answer.service&&current===c){
+      showFirstAudio=showService(out.parentElement,answer.service)
+      if(stats.audio!=null&&showFirstAudio){showFirstAudio(stats.audio);answer.service.metrics.audio=stats.audio}
+    }
+    if(current===c){render();if(follow)jumpToEnd();else updateLatest()}
+    if(busy===task){
+      busy=null
+      if(audio&&speaking===audio){
+        if(answer.incomplete||document.hidden||(handsFree&&!wake.enabled))silence()
+        else audio.finish()
+      }
+      update()
+    }
+    if(!c.temporary)try{
+      await api('save',c)
+      await refresh()
+      if(!answer.incomplete&&!answer.service&&!handsFree&&local&&stats.first&&c.messages.length===2&&!task.signal.aborted){
+        api('title',c).then(async()=>{
+          await refresh()
+          const saved=chats.find(x=>x.id===c.id)
+          if(saved&&current.id===c.id)current.title=saved.title
+        }).catch(()=>{})
+      }
+    }catch{notice('Could not save chat. Export a copy from chat options.')}
+    finished()
+  }
+}
+
+let voiceAttempt=0
+function stop(refresh=true){
+  if(wake.armed||wake.monitoring)wake.standby()
+  voiceAttempt++
+  clearTimeout(followup)
+  followup=null
+  busy?.abort()
+  if(listening){const old=listening;listening=null;old.abort()}
+  silence()
+  input.placeholder='Ask Nomi anything…'
+  if(refresh)update()
+}
+function silence(){
+  showCaption()
+  const old=speaking
+  speaking=null
+  old?.cancel()
+}
+function showCaption(sentence=''){
+  const pinned=log.scrollHeight-log.scrollTop-log.clientHeight<64
+  const box=$('#caption')
+  box.hidden=!captions||!sentence
+  box.textContent=box.hidden?'':sentence
+  if(pinned)log.scrollTop=log.scrollHeight
+  if(!box.hidden){box.scrollTop=0;if(window.matchMedia?.('(prefers-reduced-motion:no-preference)').matches)box.animate?.([{opacity:.55},{opacity:1}],{duration:160})}
+}
+function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
+  const voices=availableVoices(lang)
+  const local=(prefs.voiceName&&voices.find(v=>v.name===prefs.voiceName))||voices[0]
+  if(!local){notice('No installed voice for this language. Text remains available.');return null}
+  const synth=local.id?neuralSynth(local.id,Number(prefs.rate||1),Number(prefs.volume||1)):window.speechSynthesis
+  const stream=speechStream({
+    synth,
+    make:text=>{
+      if(local.id)return {text}
+      const item=new SpeechSynthesisUtterance(text)
+      item.lang=lang
+      item.voice=local
+      item.rate=Number(prefs.rate||1)
+      item.volume=Number(prefs.volume||1)
+      return item
+    },
+    onStart(sentence){if(speaking===stream){
+      stream.started=true
+      if(handsFree&&conversation&&canInterrupt)wake.monitor(sentence)
+      showCaption(sentence);const preview=$('#voice-preview');if(preview)preview.textContent='Playing sample';firstAudio();update()}},
+    onIdle(played){
+      if(speaking!==stream)return
+      speaking=null
+      showCaption()
+      const preview=$('#voice-preview');if(preview)preview.textContent='Sample finished.'
+      if(played&&handsFree&&conversation&&wake.enabled)wake.followUp()
+      if(played&&auto&&!wake.enabled&&continuous)followup=setTimeout(()=>{
+        followup=null
+        if(!document.hidden&&!dialog.open&&!input.value&&!attachment&&!image)listen(true)
+        else update()
+      },900)
+      update()
+    },
+    onError(){
+      if(speaking!==stream)return
+      speaking=null
+      showCaption()
+      if(wake.monitoring)wake.standby()
+      const preview=$('#voice-preview');if(preview)preview.textContent='Voice failed. Check the launcher and try again.'
+      notice('Playback unavailable. Your answer is still on screen.')
+      update()
+    }
+  })
+  speaking=stream
+  return stream
+}
+function speak(text,auto=false,locale=null,handsFree=false){
+  if(busy)return notice('Finish the current reply or press Stop first.')
+  stop(false)
+  const stream=playback(locale||prefs.language||(/[\u0600-\u06FF]/.test(text)?'ar-MA':playbackLanguage()),auto,()=>{},handsFree)
+  stream?.push(text)
+  stream?.finish()
+  update()
+}
+$('#quiet').onclick=()=>{
+  const resume=wake.monitoring
+  silence()
+  if(resume){wake.standby();if(!busy)wake.followUp()}
+  update()
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&listening)stop()
+  if(document.hidden&&speaking){silence();update()}
+})
+
+async function listen(auto){
+  wake.disable()
+  stop()
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+  const useWhisper=student&&/^en(-|$)/i.test(playbackLanguage())&&navigator.mediaDevices?.getUserMedia&&window.AudioContext
+  if(!Recognition&&!useWhisper)return notice('Speech recognition unavailable. Try Chrome or Edge.')
+  if(!voice){
+    modal('Enable local voice?')
+    el('p',(useWhisper?'English uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
+    option('Enable for this tab',()=>{voice=true;listen(auto)},'mic')
+    return
+  }
+  const attempt=voiceAttempt
+  if(useWhisper){
+    const turn=student.record({
+      onPhase:update,
+      onText(text,ms){
+        if(listening!==turn||voiceAttempt!==attempt)return
+        listening=null
+        input.value+=(input.value?' ':'')+text
+        update()
+        if(auto)send(true,false,ms)
+        else input.focus()
+      },
+      onError(msg){if(listening===turn){listening=null;update();notice(msg)}}
+    })
+    listening=turn
+    update()
+    return
+  }
+  const rec=await localRecognizer(Recognition,prefs.language||navigator.language)
+  if(voiceAttempt!==attempt||document.hidden||dialog.open||busy)return
+  if(!rec)return notice('On-device dictation unavailable for this language.')
+  listening=rec
+  rec.interimResults=true
+  rec.onresult=e=>{
+    if(listening!==rec)return
+    const result=e.results[e.resultIndex]
+    if(!result.isFinal){input.placeholder=result[0].transcript;return}
+    input.value+=(input.value?' ':'')+result[0].transcript
+    listening=null
+    input.placeholder='Ask Nomi anything…'
+    update()
+    if(auto)send(true)
+  }
+  rec.onerror=e=>{if(listening===rec)notice('Microphone error • '+e.error)}
+  rec.onend=()=>{if(listening===rec){listening=null;input.placeholder='Ask Nomi anything…';update()}}
+  input.placeholder='Listening…'
+  try{rec.start();update()}catch{listening=null;stop();notice('Could not start microphone.')}
+}
+$('#mic').onclick=()=>listening?stop():listen(false)
+action.onclick=()=>busy||listening||speaking||followup?stop():input.value.trim()||attachment||image?send():listen(true)
+let continuous=false
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+const wakeButton=$('#wake')
+let cueEnabled=true
+let wakeLang='en-US',muted=false,readTyped=false,captions=present
+let conversation=stored.nomiConversation!=='off',canInterrupt=stored.nomiInterrupt!=='off'
+let pauseSeconds=[10,20,45].includes(Number(stored.nomiPause))?Number(stored.nomiPause):20
+const wake=wakeLoop({
+  Recognition,
+  allowed:duringReply=>!document.hidden&&!dialog.open&&!offline&&!warming&&!listening&&!followup&&!hasDraft()&&prefs.mode==='local'&&(duringReply||(!busy&&!speaking)),
+  followSeconds:()=>pauseSeconds,
+  interrupt(){silence();busy?.abort();update()},
+  status:(state,seconds)=>{
+    document.body.dataset.wake=state
+    $('#standby').hidden=!['Follow-up','Get ready','Speaking','Ask now','Hearing'].includes(state)
+    wakeButton.dataset.listening=String(['Listening','Ask now','Follow-up','Speaking','Hearing'].includes(state))
+    wakeButton.dataset.follow=String(state==='Follow-up')
+    wakeButton.textContent=state==='Follow-up'?'Listening · '+seconds+' s':state==='Off'?'Hey Nomi':state==='Listening'?'Hey Nomi · Standby':state==='Speaking'?'Voice on':state==='Hearing'?'Listening…':state==='Paused'?'Hey Nomi':state
+    voiceMotion()
+    wakeButton.setAttribute('aria-pressed',String(state!=='Off'))
+    wakeButton.title=state==='Off'?'Enable hands-free voice':'Turn off hands-free voice (Escape)'
+  },
+  fail:notice,
+  acknowledge:()=>!muted&&cueEnabled?playCue(Number(prefs.volume||1)):null,
+  submit:async text=>{
+    if(busy?.signal.aborted){
+      const token=voiceAttempt
+      await busy.finished
+      if(token!==voiceAttempt||!wake.enabled||document.hidden||dialog.open||input.value||attachment||image||busy)return
+    }
+    if(pauseRequest(text)){
+      if(conversation)wake.followUp()
+      return
+    }
+    const cmd=voiceCommand(text)
+    if(cmd==='standby')return notice('Waiting for “Hey Nomi”.')
+    if(cmd==='off'){wake.disable();return notice('Hands-free mode off.')}
+    if(cmd==='cancel')return notice('Cancelled.')
+    if(cmd==='mute'||cmd==='unmute'){
+      muted=cmd==='mute'
+      return notice(muted?'Spoken replies muted.':'Spoken replies enabled.')
+    }
+    if(cmd==='repeat'){
+      const last=current.messages.findLast(m=>m.role==='assistant'&&!m.incomplete)
+      if(!last)return notice('No completed answer to repeat yet.')
+      return speak(last.content,false,wakeLang,true)
+    }
+    input.value=text
+    update()
+    send(true,true)
+  }
+})
+$('#standby').onclick=()=>{wake.standby();silence();update()}
+function wakeSettings(){
+  modal('Hey Nomi')
+  el('p','Say “Hey Nomi” and wait for “Mhm?” or ask your question in the same breath. Say “that’s all” to return to standby.',dialog)
+  el('small','While enabled, this visible tab listens on this device. Anyone nearby can trigger it. Questions are sent as text to your model and saved in normal chats. Escape turns listening off.',dialog)
+  const select=el('select','',el('label','Speech language ',dialog))
+  for(const [value,label] of [['en-US','English (US)'],['fr-FR','Français'],['ar-MA','العربية (المغرب)']]){
+    el('option',label,select).value=value
+  }
+  select.value=wakeLang
+  const voices=el('select','',el('label','Local voice ',dialog))
+  function populate(){
+    voices.replaceChildren()
+    const available=availableVoices(select.value)
+    if(!available[0]?.id)el('option',available.length?'Automatic':'Text replies only',voices).value=''
+    for(const v of available)el('option',v.name,voices).value=v.name
+    if(prefs.voiceName&&available.some(v=>v.name===prefs.voiceName))voices.value=prefs.voiceName
+  }
+  voices.onchange=()=>{prefs.voiceName=voices.value}
+  populate()
+  window.speechSynthesis?.addEventListener?.('voiceschanged',populate)
+  dialog.addEventListener('close',()=>window.speechSynthesis?.removeEventListener?.('voiceschanged',populate),{once:true})
+  const previewInfo=el('small','',dialog)
+  previewInfo.id='voice-preview'
+  const testSpeaker=button(dialog,'Test speaker',()=>{
+    if(!availableVoices(select.value).length){
+      previewInfo.textContent='No matching local voice installed. Text replies still work.'
+      return
+    }
+    if(config.kokoro)enableAudio()
+    previewInfo.textContent=voices.value.startsWith('Kokoro')?'Generating on this PC…':''
+    const samples={'en-US':'Hello, I am Nomi. Your speaker is ready.','fr-FR':'Bonjour, je suis Nomi. Le son fonctionne.','ar-MA':'مرحبا، أنا نومي. الصوت يعمل.'}
+    speak(samples[select.value],false,select.value)
+  },'volume-2')
+  const say=el('input','',el('label','Read replies aloud ',dialog))
+  say.type='checkbox'
+  say.checked=!muted
+  const cueCheck=el('input','',el('label','Say “Mhm?” when called ',dialog))
+  cueCheck.type='checkbox'
+  cueCheck.checked=cueEnabled
+  cueCheck.onchange=()=>{cueEnabled=cueCheck.checked}
+  const cueVoice=()=>availableVoices(select.value).find(v=>v.name===voices.value)?.id||'af_heart'
+  const previewCue=button(dialog,'Preview “Mhm?”',async()=>{
+    if(busy||speaking||listening)return
+    previewCue.disabled=true
+    try{
+      enableAudio()
+      await loadCue(cueVoice())
+      if(!dialog.open||!previewCue.isConnected||document.hidden)return
+      const clip=playCue(Number(prefs.volume||1))
+      if(!clip){previewInfo.textContent='Check your volume and restart the updated PC launcher.';return}
+      dialog.addEventListener('close',clip.stop,{once:true})
+      await clip.done
+      dialog.removeEventListener('close',clip.stop)
+    }finally{previewCue.disabled=false}
+  },'volume-2')
+  const chat=el('input','',el('label','Conversation mode ',dialog))
+  chat.type='checkbox'
+  chat.id='conversation'
+  chat.checked=conversation
+  const barge=el('input','',el('label','Interrupt Nomi by voice ',dialog))
+  barge.type='checkbox'
+  barge.id='interrupt'
+  barge.checked=canInterrupt
+  const duration=el('select','',el('label','Wait for my next question ',dialog))
+  for(const n of [10,20,45])el('option',n+' seconds',duration).value=n
+  duration.value=String(pauseSeconds)
+  function configure(){
+    chat.disabled=!say.checked
+    duration.disabled=barge.disabled=!say.checked||!chat.checked
+  }
+  chat.onchange=say.onchange=configure
+  configure()
+  el('small','Conversation mode accepts follow-ups without the wake word. With interruption on, your microphone stays active during replies. Say “stop” to pause, or speak a new question. Nearby voices may be sent too. Headphones help prevent echo.',dialog)
+  const subs=el('input','',el('label','Show the sentence being spoken ',dialog))
+  subs.type='checkbox'
+  subs.checked=captions
+  subs.onchange=()=>{captions=subs.checked;if(!captions)showCaption()}
+  if(present){
+    const typed=el('input','',el('label','Read typed replies aloud in this tab ',dialog))
+    typed.type='checkbox'
+    typed.checked=readTyped
+    typed.onchange=()=>{wakeLang=select.value;readTyped=typed.checked}
+  }
+  el('small','After “Hey Nomi”, try “repeat that”, “mute replies”, “unmute replies”, “cancel” or “stop listening”.',dialog)
+  render()
+  const info=el('p','',dialog)
+  info.role='status'
+  const start=button(dialog,'Check local speech',()=>{})
+  let mode,cancelTest
+  const practice=button(dialog,'Practice wake phrase',()=>{
+    if(cancelTest)return cancelTest()
+    if(busy||listening||document.hidden){info.textContent='Finish your current turn first.';return}
+    stop()
+    testSpeaker.disabled=start.disabled=select.disabled=true
+    practice.textContent='Stop practice'
+    info.textContent='Allow microphone access to practice for up to 12 seconds.'
+    let done=false
+    const cancel=practiceWake(Recognition,select.value,(msg,finished)=>{
+      info.textContent=msg
+      if(finished){
+        done=true
+        cancelTest=null
+        testSpeaker.disabled=start.disabled=select.disabled=false
+        practice.textContent='Practice wake phrase'
+      }
+    })
+    if(!done)cancelTest=cancel
+  })
+  const extras=el('details','',dialog)
+  el('summary','Voice, captions and microphone tests',extras)
+  const additional=Array.from(dialog.querySelectorAll(':scope > small')).at(-1)
+  extras.append(select.parentElement,voices.parentElement,testSpeaker,cueCheck.parentElement,previewCue,previewInfo,subs.parentElement,practice,additional)
+  dialog.append(info,start)
+  const pauseTest=()=>{if(document.hidden)cancelTest?.()}
+  document.addEventListener('visibilitychange',pauseTest)
+  dialog.addEventListener('close',function clean(){
+    if(dialog.open&&info.isConnected)return
+    cancelTest?.()
+    document.removeEventListener('visibilitychange',pauseTest)
+    dialog.removeEventListener('close',clean)
+  })
+  async function check(install=false){
+    practice.hidden=true
+    const locale=select.value
+    start.disabled=select.disabled=true
+    info.textContent=install?'Installing the speech pack…':'Checking local speech…'
+    try{
+      mode=await pack(Recognition,locale,install)
+      if(!info.isConnected||!dialog.open)return
+      if(mode==='available'){
+        practice.hidden=false
+        info.textContent='Ready. Allow microphone access when prompted.'
+        start.textContent='Enable for this tab'
+      }else if(mode==='downloadable'&&Recognition.install){
+        info.textContent='Download a browser speech pack once for local recognition.'
+        start.textContent='Install speech pack'
+      }else{
+        info.textContent=mode==='downloading'?'Speech pack downloading. Check again when complete.':'Local speech unavailable. Try English (US) in an updated desktop Chrome browser.'
+        start.textContent='Check again'
+      }
+    }catch{
+      mode=null
+      info.textContent='Local speech check failed. Check browser permissions and try again.'
+      start.textContent='Check again'
+    }finally{start.disabled=select.disabled=false}
+  }
+  select.onchange=()=>{if(present&&readTyped)wakeLang=select.value;populate();previewInfo.textContent='';check()}
+  start.onclick=()=>{
+    if(mode!=='available')return check(mode==='downloadable')
+    if(busy){info.textContent='Wait for the current answer before enabling voice.';return}
+    if(prefs.mode!=='local'){info.textContent='Choose the local model first.';return}
+    stop()
+    if(config.kokoro)enableAudio()
+    wakeLang=select.value
+    muted=!say.checked
+    conversation=chat.checked&&!muted
+    canInterrupt=barge.checked
+    pauseSeconds=Number(duration.value)
+    stored.nomiConversation=chat.checked?'on':'off'
+    stored.nomiInterrupt=canInterrupt?'on':'off'
+    stored.nomiPause=String(pauseSeconds)
+    continuous=false
+    dialog.close()
+    enableAudio()
+    if(cueEnabled)loadCue(cueVoice())
+    wake.enable(wakeLang)
+  }
+  check()
+}
+wakeButton.onclick=()=>{
+  if(!wake.enabled)return wakeSettings()
+  wake.disable()
+  silence()
+  update()
+}
+dialog.addEventListener('close',wake.sync)
+document.addEventListener('visibilitychange',wake.sync)
+window.addEventListener('pagehide',wake.disable)
+
+$('#settings').onclick=()=>{
+  modal('Settings')
+  option('Switch theme',$('#theme').onclick,'sun-moon')
+  option('Choose model',$('#model').onclick,'cpu')
+  option('Voice preferences',voiceSettings,'audio-lines')
+  option('Keyboard shortcuts',shortcuts,'keyboard')
+  option('System health & performance',health,'activity')
+  option('Study desk',desk.home,'graduation-cap')
+  option('School calendar',()=>$('#calendar').click(),'calendar-days')
+  option(wake.enabled?'Turn off Hey Nomi':'Set up Hey Nomi',wakeButton.onclick,'mic')
+}
+let auth
+$('#calendar').onclick=async()=>{
+  modal('School calendar')
+  el('p',config.email||'Microsoft school account',dialog)
+  if(!config.clientId){
+    el('p','Microsoft is not connected. Add MS_CLIENT_ID to your local .env file and restart Nomi. Setup instructions are in README.md.',dialog)
+    return
+  }
+  const status=el('p','Preparing sign-in…',dialog)
+  try{
+    if(!auth){
+      const lib=el('script','',document.head)
+      await new Promise((resolve,reject)=>{lib.onload=resolve;lib.onerror=reject;lib.src='/msal.js'})
+      const client=new msal.PublicClientApplication({auth:{clientId:config.clientId,authority:'https://login.microsoftonline.com/organizations',redirectUri:location.origin+'/'},cache:{cacheLocation:'memoryStorage'}})
+      await client.initialize()
+      auth=client
+    }
+    if(!status.isConnected)return
+    status.textContent='Read the next seven days from Microsoft Outlook.'
+    const sign=button(dialog,'Sign in and load events',async()=>{
+      sign.disabled=true
+      try{
+        const {accessToken}=await auth.loginPopup({scopes:['Calendars.ReadBasic'],loginHint:config.email})
+        const now=Date.now()
+        const query=new URLSearchParams({startDateTime:new Date(now).toISOString(),endDateTime:new Date(now+604800000).toISOString(),$select:'subject,start,end,isAllDay',$orderby:'start/dateTime',$top:'50'})
+        const res=await fetch('https://graph.microsoft.com/v1.0/me/calendarView?'+query,{headers:{Authorization:'Bearer '+accessToken}})
+        if(!res.ok)throw Error()
+        const data=await res.json()
+        const {value}=data
+        desk.setEvents(data['@odata.nextLink']?null:value.map(e=>({title:e.subject,from:Date.parse(e.start.dateTime+'Z'),to:Date.parse(e.end.dateTime+'Z')})))
+        if(!status.isConnected)return
+        status.textContent=value.length?'Upcoming events':'No upcoming events this week.'
+        for(const event of value){
+          const date=new Date(event.start.dateTime+'Z')
+          el('p',(event.isAllDay?date.toLocaleDateString():date.toLocaleString())+' · '+event.subject,dialog)
+        }
+        sign.remove()
+        if(!data['@odata.nextLink'])option('Plan study time',desk.briefing,'clock')
+      }catch{status.textContent='Unable to load events. Check sign-in and calendar permissions.';sign.disabled=false}
+    },'calendar-days')
+    render()
+  }catch{status.textContent='Could not initialize Microsoft sign-in.'}
+}
+window.addEventListener('unhandledrejection',()=>notice('Action failed. Check the local server.'))
+const desk=present?{}:workspace({embeddings:!!config.embed,api,el,dialog,modal,button,option,notice,render,draft:(prompt,source)=>{
+  if(mobile())sidebar(false)
+  if(attachment||image||readingFile)return notice('Remove the current file before attaching passages.')
+  clearFile()
+  if(!input.value.trim())input.value=prompt
+  attachment='\n\n'+source
+  preview('Source passages')
+  input.focus()
+}})
+$('#study').onclick=desk.home
+$('#focusTimer').onclick=desk.focus
+$('#library').onclick=desk.library
+function artifact(text){
+  modal('Reading panel')
+  dialog.classList.add('wide')
+  dialog.addEventListener('close',()=>dialog.classList.remove('wide'),{once:true})
+  format(el('div','',dialog),text)
+}
+function voiceSettings(){
+  modal('Voice preferences')
+  const select=el('select','',el('label','Speech language ',dialog))
+  for(const [value,name] of Object.entries({'':'Browser default','en-US':'English','fr-FR':'Français','ar-MA':'العربية (المغرب)'})){
+    el('option',name,select).value=value
+  }
+  select.value=prefs.language||''
+  select.onchange=()=>{prefs.language=select.value}
+  for(const key of ['rate','volume']){
+    const label=el('label','',dialog)
+    const caption=el('span','',label)
+    const slider=el('input','',label)
+    Object.assign(slider,{type:'range',min:key==='rate'?0.5:0,max:key==='rate'?2:1,step:0.1,value:prefs[key]||1})
+    slider.oninput=()=>{caption.textContent='Speech '+key+' · '+slider.value;prefs[key]=slider.value}
+    slider.oninput()
+  }
+  const wrap=el('label','',dialog)
+  const check=el('input','',wrap)
+  check.type='checkbox'
+  const typed=el('input','',el('label','Read typed replies aloud in this tab ',dialog))
+  typed.type='checkbox'
+  typed.checked=readTyped
+  typed.onchange=()=>{readTyped=typed.checked}
+  check.checked=continuous
+  check.onchange=()=>{continuous=check.checked}
+  wrap.append(' Listen again after each voice reply in this tab')
+  el('small','Press Stop or Escape to interrupt. Speech uses installed on-device packs.',dialog)
+}
+function health(){
+  modal('System health')
+  const panel=el('div','',dialog)
+  async function poll(){
+    if(!panel.isConnected||!dialog.open)return
+    try{
+      const h=await api('health')
+      const gb=n=>(n/2**30).toFixed(1)
+      panel.replaceChildren()
+      const rows={
+        'English speech':config.kokoro?'Kokoro 82M · local CPU':'Installed voices',
+        'Hey Nomi':wakeButton.textContent,
+        'SQLite':h.db+' chats',
+        'System RAM':gb(h.ram-h.free)+' / '+gb(h.ram)+' GB',
+        'Server memory':Math.round(h.rss/2**20)+' MB',
+        'Ollama':h.models?.join(', ')??'Unavailable',
+        'Last response':lastStats.mode,
+        'First audio':lastStats.audio!=null&&lastStats.audio+' ms',
+        'First text':lastStats.first&&lastStats.first+' ms',
+        'Duration':lastStats.total&&lastStats.total+' ms',
+        'Generation':lastStats.speed&&lastStats.speed+' tokens/s'
+      }
+      for(const [name,value] of Object.entries(rows)){
+        const row=el('p','',panel)
+        el('strong',name+'  ',row)
+        row.append(value||'—')
+      }
+    }catch{panel.textContent='Server disconnected'}
+    setTimeout(poll,3000)
+  }
+  poll()
+}
+// A shutdown signal is read-only. A browser tab cannot turn off the host.
+let powerSocket
+function watchPower(){
+  if(powerSocket||!window.WebSocket)return
+  const socket=powerSocket=new WebSocket('ws://'+location.host+'/wake')
+  socket.onclose=event=>{
+    if(powerSocket!==socket)return
+    powerSocket=null
+    if(event.reason!=='Nomi stopped'){checkLink();return}
+    wake.disable()
+    warming=false
+    offline=true
+    stop()
+    connection.dataset.state='offline'
+    connection.textContent='Nomi is off'
+    notice('Nomi is off. Use the desktop shortcut to start it again.')
+    clearTimeout(nextCheck)
+    nextCheck=setTimeout(checkLink,4000)
+  }
+}
+watchPower()
+openChat()
+pollWarmup()
+checkLink()
+if(!present)await refresh()
+if(chats[0]?.messages.at(-1)?.role==='user'){
+  const interrupted=chats[0]
+  modal('Unfinished message')
+  el('p',interrupted.title,dialog)
+  option('Recover draft',()=>{
+    const draft=structuredClone(interrupted)
+    const prompt=draft.messages.pop()
+    openChat(draft)
+    editPrompt(prompt)
+  },'rotate-ccw')
+}

@@ -1,0 +1,14 @@
+node_modules/
+/data/
+.env
+*.log
+Nomi.zip
+models/
+.venv/
+__pycache__/
+*.onnx
+*.tflite
+*.gguf
+
+*.env
+/Nomi.exe
