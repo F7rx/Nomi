@@ -127,7 +127,7 @@ async function microphoneNode(ctx,receive){
 }
 
 // The regular microphone and file upload share the same cancellable Whisper request.
-export function record({file,model='base.en',onPhase,onText,onError}){
+export function record({file,model='base.en',language='',onSpeech,interrupting=false,onPhase,onText,onError}){
   const controller=new AbortController()
   const {signal}=controller
   const parts=[]
@@ -154,7 +154,7 @@ export function record({file,model='base.en',onPhase,onText,onError}){
   async function run(samples,details){
     if(signal.aborted)return
     phase('Transcribing')
-    const {text,ms}=await transcribe(samples,model,signal)
+    const {text,ms}=await transcribe(samples,model,signal,fetch,language)
     if(!signal.aborted)onText(text,ms,{model,ms,...details})
   }
   async function start(){
@@ -172,10 +172,11 @@ export function record({file,model='base.en',onPhase,onText,onError}){
       ctx=new AudioContext()
       await ctx.resume()
       if(signal.aborted)return
-      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
       if(signal.aborted)return release()
       const hz=ctx.sampleRate
       const vad=voiceActivity(hz)
+      let detected=false
       source=ctx.createMediaStreamSource(stream)
       async function finish(){
         if(ended||signal.aborted)return
@@ -194,9 +195,11 @@ export function record({file,model='base.en',onPhase,onText,onError}){
         if(ended||signal.aborted)return
         parts.push(samples)
         vad.push(samples)
+        if(!detected&&vad.detected){detected=true;onSpeech?.()}
         const energy=samples.reduce((sum,x)=>sum+x*x,0)/samples.length
         document.body.style.setProperty('--mic-level',Math.min(1,Math.pow(energy,.25)*2.7).toFixed(2))
-        if(vad.done)finish()
+        const pause=interrupting?520:language==='arabic'?1150:900
+        if(detected?vad.silenceMs>=pause:vad.done)finish()
       })
       if(signal.aborted)return release()
       api.finish=finish

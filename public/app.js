@@ -1,13 +1,13 @@
-import {enableAudio,neuralSynth,voiceChoices,loadCue,playCue} from './neural.js'
-import {voiceCommand,speechStream,metrics,context} from './live.js'
-import {wakeLoop,pack,practiceWake,pauseRequest} from './wake.js'
+import {drawPlayback,followLevel,enableAudio,neuralSynth,voiceChoices,loadCue,playCue} from './neural.js'
+import {languages,replyLocale,voiceCommand,speechStream,metrics,context} from './live.js'
+import {whisperTurn,watchReply,wakeLoop,pack,practiceWake,pauseRequest} from './wake.js'
 import {localRecognizer,localVoices} from './local-voice.js'
 import {studio} from './studio.js'
 import {createPipeline} from './pipeline.js'
-import {audioDesk} from './audio-desk.js'
+import {audioDesk,speechInput} from './audio-desk.js'
 import {marked} from '/marked.js'
 import {workspace} from './study.js'
-import {command,semantic,chatDrafts,searchChats} from './logic.js'
+import {memoryRequest,command,semantic,chatDrafts,searchChats} from './logic.js'
 import {capture,extract} from './library.js'
 const $=s=>document.querySelector(s)
 const el=(tag,text,parent)=>{
@@ -28,6 +28,7 @@ const stored=window.localStorage
 for(const k of ['theme','language','volume','rate','voiceName'])Object.defineProperty(prefs,k,{get:()=>stored[k],set:v=>{stored[k]=v}})
 const mobile=()=>matchMedia('(max-width:800px)').matches
 let chats=[], current, busy, attachment='', timer, listening, speaking, voice=false
+let interruptVoiceChat=false,replyMic=null
 let image='',lastStats={},followup
 let attachmentName='',readingFile=null
 const drafts=chatDrafts()
@@ -57,6 +58,7 @@ function showService(article,service){
 }
 const playbackLanguage=()=>prefs.language||(config.kokoro?'en-US':navigator.language)
 const availableVoices=lang=>voiceChoices(config,lang,localVoices(window.speechSynthesis,lang))
+const selectedVoice=voices=>voices.find(v=>v.name===prefs.voiceName)||voices[0]
 if(config.kokoro){
   const unlock=()=>enableAudio()
   document.addEventListener('pointerdown',unlock,{once:true})
@@ -86,6 +88,7 @@ async function checkLink(){
   offline=!h?.warming&&(!h||(!config.hybrid&&!h?.models?.includes(engine.model)))
   connection.dataset.state=offline?'offline':h?.warming?'warming':'online'
   connection.textContent=offline?'Offline · Retry':h?.warming?'Warming up':(config.hybrid?'Server':config.remote?'Desktop':'Local')+' · '+elapsed+' ms'
+  $('#model').dataset.connection=connection.dataset.state
   connection.title=offline?'Check the model connection again':'Model check took '+elapsed+' ms. Click to refresh.'
   if(wasOffline!==offline){
     if(offline&&engine.mode==='local'){wake.disable();stop(false)}
@@ -189,21 +192,29 @@ function welcomeWave(canvas){
     const t=reduceMotion.matches?0:now/1850
     pulse*=.89
     drift+=(pointer-drift)*.07
-    const amplitude=height*(.30+(reduceMotion.matches?0:pulse*.08))
-    const bands=32
-    ctx.strokeStyle=document.body.classList.contains('light')?'black':'white'
-    // The spread of each strand peaks between the logo and each outside edge.
+    const amplitude=height*(.37+(reduceMotion.matches?0:pulse*.09))
+    const light=document.body.classList.contains('light')
+    const bands=38
+    // A soft fold passes along a mesh of strands. The centre stays clear for the mark.
+    const ink=ctx.createLinearGradient(0,0,width,0)
+    for(const [offset,color] of [[0,'98 108 130'],[.25,'199 213 232'],[.45,'245 248 255'],[.55,'252 252 255'],[.75,'196 209 232'],[1,'113 121 136']]){
+      ink.addColorStop(offset,light?'rgb(44 54 73)':'rgb('+color+')')
+    }
+    ctx.strokeStyle=ink
+    const angle=t*.86+drift*.28
     for(let band=0;band<bands;band++){
       const f=band/(bands-1)
-      ctx.globalAlpha=.14+.34*Math.pow(Math.abs(f*2-1),3)
-      ctx.lineWidth=band===0||band===bands-1?1.05:.72
+      const edge=Math.pow(Math.abs(2*f-1),5)
+      ctx.globalAlpha=(light ? .09 : .13)+edge*.36
+      ctx.lineWidth=.62+edge*.44
       ctx.beginPath()
       for(let i=0;i<=240;i++){
         const x=i/120-1
         const envelope=Math.sin(Math.PI*x)**2
-        const phase=x*10.2+f*3.7+t*.87+(reduceMotion.matches?0:drift*.26)
-        const wave=Math.sin(phase)*(.64+.36*f)+Math.cos(x*6-t+f*2)*.22
-        const y=amplitude*(envelope*wave+.17*Math.sin(x*7+t*.63))
+        const fold=Math.sin(x*9.2+angle+f*3.5)
+        const twist=Math.sin(x*16.8-t*.55+f*2.75)
+        const wave=fold*(.66+.25*Math.cos(x*7+angle))+.28*twist
+        const y=amplitude*(envelope*wave+.12*Math.sin(x*9-t*.52+f*2.6))
         ctx.lineTo(width*i/240,height/2+y)
       }
       ctx.stroke()
@@ -227,24 +238,25 @@ welcomeWave($('.art canvas'))
 let phase='',frame,phaseStart=0,energy=0,lastDraw=0
 function voiceMotion(){
   const state=document.body.dataset.wake
-  const next=document.hidden||dialog.open?'':speaking?.started?'Speaking':
+  const next=document.hidden||dialog.open?'':speaking?.waitingForTranscript?'Listening':speaking?.started?'Speaking':speaking?.playing?'Preparing voice':
     listening?(['Transcribing','Playing sample','Reading audio'].includes(listening.label)?listening.label:'Listening'):
-    state==='Mhm?'?'Mhm?':state==='Hearing'?'Listening':state==='Ask now'?'Ask away':
+    state==='Transcribing'?'Transcribing':state==='Mhm?'?'Mhm?':state==='Hearing'?'Listening':state==='Ask now'?'Ask away':
     state==='Follow-up'||state==='Get ready'?'Your turn':
     (busy?.handsFree||speaking)&&!busy?.signal.aborted?'Thinking':''
   const label=scene.querySelector('div')
-  const hint=next==='Speaking'&&state==='Speaking'?'Speaking · interrupt anytime':next==='Your turn'?'Listening for your next question':next
+  const hint=next==='Speaking'&&(state==='Speaking'||replyMic)?'Speaking · interrupt anytime':next==='Your turn'?'Listening for your next question':next
   if(label.textContent!==hint)label.textContent=hint
   if(phase===next)return
+  const entering=!phase
   const pinned=log.scrollHeight-log.scrollTop-log.clientHeight<64
   phase=next
   scene.hidden=!phase
   document.body.dataset.voice=phase
   cancelAnimationFrame(frame)
   if(phase){
-    phaseStart=performance.now()
-    energy=0
-    drawVoice(phaseStart)
+    const now=performance.now()
+    if(entering){phaseStart=now;energy=0;lastDraw=0}
+    drawVoice(now)
   }
   if(pinned)log.scrollTop=log.scrollHeight
 }
@@ -253,8 +265,9 @@ function drawVoice(now){
   const still=reduceMotion.matches
   if(!still){
     frame=requestAnimationFrame(drawVoice)
-    if(now!==phaseStart&&now-lastDraw<30)return
+    if(now!==phaseStart&&now-lastDraw<(phase==='Speaking'?14:30))return
   }
+  const delta=Math.min(100,Math.max(0,now-lastDraw))
   lastDraw=now
   const w=surface.clientWidth,h=surface.clientHeight,d=Math.min(2,window.devicePixelRatio||1)
   if(!w||!h||!pen)return
@@ -262,14 +275,16 @@ function drawVoice(now){
     surface.width=Math.round(w*d);surface.height=Math.round(h*d)
   }
   const t=still?1:(now-phaseStart)/1000
-  const talk=phase==='Speaking',think=phase==='Thinking'||phase==='Transcribing'
+  const talk=phase==='Speaking',think=phase==='Thinking'||phase==='Transcribing'||phase==='Preparing voice'
   const meter=document.body.style.getPropertyValue(talk?'--level':'--mic-level')
-  energy+=((still ? .35 : meter ? Number(meter):.29+.18*Math.sin(t*(think?4:6)))-energy)*.32
+  const target=meter?Number(meter):talk&&speaking?.neural?0:.29+.18*Math.sin(t*(think?4:6))
+  energy=still ? .35 : followLevel(energy,target,delta)
   const r=Math.min(h*.3,w*.093),half=w/2,flash=still?0:Math.exp(-t*3.8)
   const light=document.body.classList.contains('light')
   const colors=light?['#000000','#404040','#676767']:['#ffffff','#d7d7d7','#b2b2b2']
   const accent=think?colors[1]:colors[0]
   pen.setTransform(d,0,0,d,half,h/2)
+  if(talk)return drawPlayback(pen,{half,h,r,t,energy,light})
   const glow=pen.createRadialGradient(0,0,r*.24,0,0,r*2.7)
   glow.addColorStop(0,accent+'57');glow.addColorStop(.55,colors[1]+'19');glow.addColorStop(1,colors[1]+'00')
   pen.clearRect(-half,-h/2,w,h)
@@ -330,6 +345,7 @@ function button(parent,label,fn,symbol){
   return b
 }
 function modal(title){
+  releaseReplyMic()
   if(followup)stop()
   dialog.replaceChildren()
   const heading=el('h2','',dialog)
@@ -372,6 +388,10 @@ function historyList(parent,items){
         else notice('This chat is no longer available.')
       }
     })
+    if(parent.id==='history'){
+      open.title=c.title
+      open.dir='auto'
+    }
     if(snippet)el('small',snippet,open)
     if(drafts.has(c.id))el('span','Draft',row).className='draft-tag'
     if(c.id===current?.id)open.setAttribute('aria-current','page')
@@ -609,6 +629,7 @@ function openChat(c,discard=false){
   if(present)current.temporary=true
   const last=current.messages.at(-1)
   campus=!!student&&(present||last?.service?.topic==='print')
+  pipeline.hideGuide()
   pipeline.update({service:last?.service??null})
   showScope()
   $('main').classList.toggle('chat',!!current.messages.length)
@@ -634,17 +655,18 @@ function openChat(c,discard=false){
 $('#fresh').onclick=()=>navigate(null,()=>input.focus())
 $('#private').onclick=()=>navigate(current.temporary?null:{id:crypto.randomUUID(),temporary:true,messages:[],title:''})
 function update(){
+  if(replyMic&&!canMonitorReply())releaseReplyMic()
   wake.sync()
   input.style.height='auto'
   input.style.height=input.scrollHeight+'px'
   const loading=warming&&engine.mode!=='gemini'
   action.disabled=!!readingFile&&!busy&&!listening&&!speaking
   document.body.classList.toggle('generating',!!busy)
-  document.body.classList.toggle('reading',!!speaking?.playing)
+  document.body.classList.toggle('reading',!!speaking?.started&&!speaking.waitingForTranscript)
   voiceMotion()
   const active=busy||listening||speaking||followup
   $('#quiet').hidden=!speaking
-  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading model…':listening?listening.label||'Listening':speaking?.playing?'Speaking':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
+  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading model…':listening?listening.label||'Listening':speaking?.waitingForTranscript?'Listening':speaking?.started?'Speaking':speaking?.playing?'Preparing voice':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
   const ready=input.value.trim()||attachment||image
   action.title=active?'Stop':readingFile?'Reading file':ready?'Send message':'Start voice chat'
   const symbol=active?'square':ready?'arrow-up':'audio-lines'
@@ -655,7 +677,7 @@ function update(){
   }
   action.ariaLabel=action.title
   document.body.classList.toggle('dictating',!!listening)
-  $('#mic').classList.toggle('active',!!listening)
+  $('#mic').classList.toggle('active',!!(listening||replyMic))
   const name=engine.model==='nomi-qwen3.5:9b'?'Nomi 9B':engine.model
   $('#model span').textContent=engine.mode==='gemini'?'Gemini':name+(engine.mode==='backup'?' + Gemini':'')
   $('#model').title='Models & voice · '+(engine.mode==='gemini'?config.gemini:engine.model)
@@ -738,6 +760,7 @@ $('#tool').onclick=()=>{
     input.value=text;update();input.focus()
   }}),'graduation-cap')
   if(config.vision)option('Capture one screen frame',()=>attach(),'monitor')
+  if(voiceDesk.model)option('Transcribe a recording',voiceDesk.upload,'file-audio')
   if(!present)option('Search documents',desk.library,'library')
   if(!present)option('Daily briefing',desk.briefing,'sunrise')
   chips.forEach((b,i)=>option(b.textContent,()=>promptFor(i)))
@@ -753,6 +776,16 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   const text=question+attachment
   if(!text)return
   if(image&&engine.mode!=='local')return notice('Choose the local model to analyze an image.')
+  const memory=!present&&!attachment&&!image&&memoryRequest(text)
+  if(memory){
+    if(current.temporary||campus||engine.mode!=='local')return notice('Personal memory is available in a normal local chat. Nothing was stored.')
+    if(memory.show){
+      input.value=''
+      update()
+      return desk.memory()
+    }
+    return desk.edit(memory,()=>{input.value='';update();notice('Saved to personal memory.')})
+  }
   const requested=!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
   if(requested)return desk.edit(requested,()=>{input.value='';update();notice('Saved')})
   if(!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
@@ -779,9 +812,9 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   task.handsFree=handsFree
   let finished
   task.finished=new Promise(resolve=>{finished=resolve})
-  const aloud=auto?(!handsFree||!muted):readTyped||!!(sampleDraft&&stats.speech)
-  sampleDraft=false
-  const audio=aloud&&!document.hidden?playback(handsFree||(!auto&&present)?wakeLang:playbackLanguage(),auto&&!handsFree,event=>{
+  const aloud=!muted&&Number(prefs.volume??1)>0
+  const replyLanguage=deskTurn||present?'':replyLocale(question,handsFree?wakeLang:prefs.language)
+  const audio=aloud&&!document.hidden?playback(replyLanguage||(handsFree||(!auto&&present)?wakeLang:playbackLanguage()),auto&&!handsFree,event=>{
     if(stats.audio!=null||current!==c)return
     stats.audio=Math.round(performance.now()-started)
     if(Number.isFinite(event?.tts))stats.tts=event.tts
@@ -802,6 +835,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   $('main').classList.add('chat')
   log.tabIndex=0
   update()
+  if(audio&&handsFree&&conversation&&canInterrupt)wake.monitor('')
   message(user).parentElement.classList.add('new-turn')
   const answer={role:'assistant',content:''}
   const out=message(answer,c.messages.length)
@@ -841,11 +875,11 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     if(part.eval_duration)stats.speed=(part.eval_count*1e9/part.eval_duration).toFixed(1)
     const chunk=part.message?.content||''
     append(chunk)
-    if(!task.signal.aborted)audio?.push(part.spoken||chunk)
+    if(!task.signal.aborted)audio?.push(part.spoken||chunk,!!part.service)
   }
   try{
     if(!c.temporary){await api('save',c);await refresh()}
-    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,spoken:handsFree,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
+    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,replyLanguage,spoken:auto,readAloud:!!audio,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
     if(!res.ok)throw Error()
     let buffer=''
     for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
@@ -883,7 +917,10 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     if(busy===task){
       busy=null
       if(audio&&speaking===audio){
-        if(answer.incomplete||document.hidden||(handsFree&&!wake.enabled))silence()
+        if(answer.incomplete||document.hidden||(handsFree&&!wake.enabled)){
+          if(wake.monitoring)wake.standby()
+          silence()
+        }
         else audio.finish()
       }
       update()
@@ -915,7 +952,23 @@ function stop(refresh=true){
   input.placeholder=campus?'Ask about your print job…':'Ask Nomi anything…'
   if(refresh)update()
 }
+function releaseReplyMic(){
+  const mic=replyMic
+  replyMic=null
+  mic?.cancel()
+  if(mic&&speaking?.waitingForTranscript){
+    speaking=null
+    lastPlayback=Date.now()
+    document.body.classList.remove('reading')
+  }
+  if(mic)$('#mic').classList.toggle('active',!!listening)
+}
+function canMonitorReply(){
+  return interruptVoiceChat&&voice&&!present&&!document.hidden&&!dialog.open&&!hasDraft()&&
+    !listening&&!wake.enabled&&!studioPanel.external&&engine.mode==='local'&&!muted
+}
 function silence(){
+  releaseReplyMic()
   showCaption()
   const old=speaking
   speaking=null
@@ -930,12 +983,50 @@ function showCaption(sentence=''){
   if(!box.hidden){box.scrollTop=0;if(window.matchMedia?.('(prefers-reduced-motion:no-preference)').matches)box.animate?.([{opacity:.55},{opacity:1}],{duration:160})}
 }
 function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
+  if(config.kokoro)enableAudio()
   const voices=availableVoices(lang)
-  const local=(prefs.voiceName&&voices.find(v=>v.name===prefs.voiceName))||voices[0]
+  const local=selectedVoice(voices)
   if(!local){notice('No installed voice for this language. Text remains available.');return null}
   const synth=local.id?neuralSynth(local.id,Number(prefs.rate||1),Number(prefs.volume||1)):window.speechSynthesis
+  const source=speechInput(config.speechModels,voiceDesk.model,prefs.language)
+  function idle(played){
+    if(speaking!==stream)return
+    releaseReplyMic()
+    speaking=null
+    lastPlayback=Date.now()
+    showCaption()
+    const preview=$('#voice-preview');if(preview)preview.textContent='Sample finished.'
+    if(played&&handsFree&&conversation&&wake.enabled)wake.followUp()
+    else if(handsFree&&wake.monitoring)wake.standby()
+    if(played&&auto&&!wake.enabled&&continuous)followup=setTimeout(()=>{
+      followup=null
+      if(!document.hidden&&!dialog.open&&!input.value&&!attachment&&!image)listen(true)
+      else update()
+    },450)
+    update()
+  }
+  async function cutIn(text,ms){
+    if(speaking!==stream||!canMonitorReply())return
+    const task=busy
+    stop()
+    const token=voiceAttempt
+    if(task)await task.finished
+    if(token!==voiceAttempt||!canMonitorReply()||busy)return
+    const command=voiceCommand(text)
+    if(pauseRequest(text)||command==='cancel')return
+    if(command==='off'||command==='standby'){continuous=false;return}
+    if(command==='mute'||command==='unmute'){setReadAloud(command==='unmute');return}
+    if(command==='repeat'){
+      const previous=current.messages.findLast(m=>m.role==='assistant'&&!m.incomplete)
+      if(previous)speak(previous.content,true)
+      return
+    }
+    input.value=text
+    update()
+    send(true,false,ms)
+  }
   const stream=speechStream({
-    synth,
+    synth,early:!!local.id,
     make:text=>{
       if(local.id)return {text}
       const item=new SpeechSynthesisUtterance(text)
@@ -948,23 +1039,29 @@ function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
     onStart(sentence,event){if(speaking===stream){
       stream.started=true
       if(handsFree&&conversation&&canInterrupt)wake.monitor(sentence)
+      if(auto&&student&&source.model&&canMonitorReply()){
+        replyMic??=watchReply({
+          allowed:()=>speaking===stream&&canMonitorReply(),
+          record:opts=>student.record({...source,...opts,interrupting:true,onPhase(){}}),
+          duck:on=>synth.duck?.(on),interrupt:cutIn,finished:()=>idle(true),
+          fail:message=>{interruptVoiceChat=false;releaseReplyMic();notice(message);update()}
+        })
+        replyMic.add(sentence)
+      }
       showCaption(sentence);const preview=$('#voice-preview');if(preview)preview.textContent='Playing sample';firstAudio(event);update()}},
     onIdle(played){
       if(speaking!==stream)return
-      speaking=null
-      lastPlayback=Date.now()
-      showCaption()
-      const preview=$('#voice-preview');if(preview)preview.textContent='Sample finished.'
-      if(played&&handsFree&&conversation&&wake.enabled)wake.followUp()
-      if(played&&auto&&!wake.enabled&&continuous)followup=setTimeout(()=>{
-        followup=null
-        if(!document.hidden&&!dialog.open&&!input.value&&!attachment&&!image)listen(true)
-        else update()
-      },900)
-      update()
+      if(replyMic?.finish()){
+        stream.waitingForTranscript=true
+        showCaption()
+        update()
+        return
+      }
+      idle(played)
     },
     onError(){
       if(speaking!==stream)return
+      releaseReplyMic()
       speaking=null
       lastPlayback=Date.now()
       showCaption()
@@ -974,13 +1071,14 @@ function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
       update()
     }
   })
+  stream.neural=!!local.id
   speaking=stream
   return stream
 }
 function speak(text,auto=false,locale=null,handsFree=false){
   if(busy)return notice('Finish the current reply or press Stop first.')
   stop(false)
-  const stream=playback(locale||prefs.language||(/[\u0600-\u06FF]/.test(text)?'ar-MA':playbackLanguage()),auto,()=>{},handsFree)
+  const stream=playback(locale||replyLocale(text,prefs.language)||playbackLanguage(),auto,()=>{},handsFree)
   stream?.push(text)
   stream?.finish()
   update()
@@ -999,22 +1097,23 @@ document.addEventListener('visibilitychange',()=>{
 async function listen(auto,file){
   if(busy)return notice('Wait for the reply or stop it first.')
   wake.disable()
-  if(!file)sampleDraft=false
   stop()
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
-  const useWhisper=student&&voiceDesk.model&&window.AudioContext&&(file||(/^en(-|$)/i.test(playbackLanguage())&&navigator.mediaDevices?.getUserMedia))
+  const source=speechInput(config.speechModels,voiceDesk.model,present?'en-US':prefs.language)
+  const useWhisper=student&&source.model&&window.AudioContext&&(file||navigator.mediaDevices?.getUserMedia)
   if(file&&!useWhisper)return notice('Local transcription is unavailable. Check Whisper setup.')
   if(!Recognition&&!useWhisper)return notice('Speech recognition unavailable. Try Chrome or Edge.')
   if(!voice&&!file&&!studioPanel.external){
     modal('Enable local voice?')
-    el('p',(useWhisper?'English uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
+    el('p',(useWhisper?'Dictation uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
+    if(useWhisper&&!present)interruptOption()
     option('Enable for this tab',()=>{voice=true;listen(auto)},'mic')
     return
   }
   const attempt=voiceAttempt
   if(useWhisper){
     const turn=student.record({
-      model:voiceDesk.model,file,onPhase:update,
+      ...source,file,onPhase:update,
       onText(text,ms,details){
         if(listening!==turn||voiceAttempt!==attempt)return
         listening=null
@@ -1054,7 +1153,26 @@ let continuous=false
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
 const wakeButton=$('#wake')
 let cueEnabled=true
-let wakeLang='en-US',muted=false,readTyped=false,captions=present
+let wakeLang=['en-US','fr-FR','ar','ar-MA'].includes(stored.nomiWakeLanguage)?stored.nomiWakeLanguage:prefs.language||'en-US',muted=stored.nomiReadReplies==='off',captions=present
+const autoVoice=$('#autoVoice')
+function showReadAloud(){
+  autoVoice.setAttribute('aria-pressed',String(!muted))
+  autoVoice.title=muted?'Enable spoken replies':'Mute spoken replies'
+  autoVoice.innerHTML=icon(muted?'volume-x':'volume-2')
+  render(autoVoice)
+}
+function setReadAloud(enabled,remember=true){
+  muted=!enabled
+  if(remember)stored.nomiReadReplies=enabled?'on':'off'
+  if(muted&&speaking){
+    if(wake.monitoring)wake.standby()
+    silence()
+  }
+  showReadAloud()
+  update()
+}
+autoVoice.onclick=()=>setReadAloud(muted)
+showReadAloud()
 let conversation=stored.nomiConversation!=='off',canInterrupt=stored.nomiInterrupt!=='off'
 let pauseSeconds=[10,20,45].includes(Number(stored.nomiPause))?Number(stored.nomiPause):20
 const wake=wakeLoop({
@@ -1074,7 +1192,7 @@ const wake=wakeLoop({
   },
   fail:notice,
   acknowledge:()=>!muted&&cueEnabled?playCue(Number(prefs.volume||1)):null,
-  submit:async text=>{
+  submit:async (text,ms)=>{
     if(busy?.signal.aborted){
       const token=voiceAttempt
       await busy.finished
@@ -1089,7 +1207,7 @@ const wake=wakeLoop({
     if(cmd==='off'){wake.disable();return notice('Hands-free mode off.')}
     if(cmd==='cancel')return notice('Cancelled.')
     if(cmd==='mute'||cmd==='unmute'){
-      muted=cmd==='mute'
+      setReadAloud(cmd!=='mute',false)
       return notice(muted?'Spoken replies muted.':'Spoken replies enabled.')
     }
     if(cmd==='repeat'){
@@ -1099,19 +1217,25 @@ const wake=wakeLoop({
     }
     input.value=text
     update()
-    send(true,true)
+    send(true,true,ms)
   }
 })
 $('#standby').onclick=()=>{wake.standby();silence();update()}
+function arabicSource(locale){
+  if(present||!student||!locale.startsWith('ar')||!navigator.mediaDevices?.getUserMedia)return null
+  const source=speechInput(config.speechModels,voiceDesk.model,locale)
+  return source.model?source:null
+}
 function wakeSettings(){
   modal('Hey Nomi')
-  el('p','Say “Hey Nomi” and wait for “Mhm?” or ask your question in the same breath. Say “that’s all” to return to standby.',dialog)
+  const instructions=el('p','Say “Hey Nomi” and wait for “Mhm?” or ask your question in the same breath. Say “that’s all” to return to standby.',dialog)
   el('small','While enabled, this visible tab listens on this device. Anyone nearby can trigger it. Questions are sent as text to your model and saved in normal chats. Escape turns listening off.',dialog)
   const select=el('select','',el('label','Speech language ',dialog))
-  for(const [value,label] of [['en-US','English (US)'],['fr-FR','Français'],['ar-MA','العربية (المغرب)']]){
+  for(const [value,label] of languages.slice(1)){
     el('option',label,select).value=value
   }
   select.value=wakeLang
+  const defaultHelp=instructions.textContent
   const voices=el('select','',el('label','Local voice ',dialog))
   function populate(){
     voices.replaceChildren()
@@ -1134,7 +1258,7 @@ function wakeSettings(){
     if(config.kokoro)enableAudio()
     previewInfo.textContent=voices.value.startsWith('Kokoro')?'Generating on this PC…':''
     const samples={'en-US':'Hello, I am Nomi. Your speaker is ready.','fr-FR':'Bonjour, je suis Nomi. Le son fonctionne.','ar-MA':'مرحبا، أنا نومي. الصوت يعمل.'}
-    speak(samples[select.value],false,select.value)
+    speak(samples[select.value]||samples['ar-MA'],false,select.value)
   },'volume-2')
   const say=el('input','',el('label','Read replies aloud ',dialog))
   say.type='checkbox'
@@ -1143,7 +1267,7 @@ function wakeSettings(){
   cueCheck.type='checkbox'
   cueCheck.checked=cueEnabled
   cueCheck.onchange=()=>{cueEnabled=cueCheck.checked}
-  const cueVoice=()=>availableVoices(select.value).find(v=>v.name===voices.value)?.id||'af_heart'
+  const cueVoice=()=>availableVoices(select.value).find(v=>v.name===voices.value&&/^(af|am)_/.test(v.id))?.id||'af_heart'
   const previewCue=button(dialog,'Preview “Mhm?”',async()=>{
     if(busy||speaking||listening)return
     previewCue.disabled=true
@@ -1180,12 +1304,6 @@ function wakeSettings(){
   subs.type='checkbox'
   subs.checked=captions
   subs.onchange=()=>{captions=subs.checked;if(!captions)showCaption()}
-  if(present){
-    const typed=el('input','',el('label','Read typed replies aloud in this tab ',dialog))
-    typed.type='checkbox'
-    typed.checked=readTyped
-    typed.onchange=()=>{wakeLang=select.value;readTyped=typed.checked}
-  }
   el('small','After “Hey Nomi”, try “repeat that”, “mute replies”, “unmute replies”, “cancel” or “stop listening”.',dialog)
   render()
   const info=el('p','',dialog)
@@ -1200,7 +1318,7 @@ function wakeSettings(){
     practice.textContent='Stop practice'
     info.textContent='Allow microphone access to practice for up to 12 seconds.'
     let done=false
-    const cancel=practiceWake(Recognition,select.value,(msg,finished)=>{
+    const cancel=practiceWake(Recognition,arabicSource(select.value)?'en-US':select.value,(msg,finished)=>{
       info.textContent=msg
       if(finished){
         done=true
@@ -1226,7 +1344,9 @@ function wakeSettings(){
   })
   async function check(install=false){
     practice.hidden=true
-    const locale=select.value
+    const source=arabicSource(select.value)
+    const locale=source?'en-US':select.value
+    instructions.textContent=source?'Say “Hey Nomi” in English, pause for “Ask away”, then ask in Arabic. Only the wake phrase uses the English browser pack. After activation, this tab sends microphone clips to local Whisper for questions and voice interruptions.':defaultHelp
     start.disabled=select.disabled=true
     info.textContent=install?'Installing the speech pack…':'Checking local speech…'
     try{
@@ -1234,7 +1354,7 @@ function wakeSettings(){
       if(!info.isConnected||!dialog.open)return
       if(mode==='available'){
         practice.hidden=false
-        info.textContent='Ready. Allow microphone access when prompted.'
+        info.textContent=source?'Ready · English wake phrase and local Arabic transcription.':'Ready. Allow microphone access when prompted.'
         start.textContent='Enable for this tab'
       }else if(mode==='downloadable'&&Recognition.install){
         info.textContent='Download a browser speech pack once for local recognition.'
@@ -1249,15 +1369,16 @@ function wakeSettings(){
       start.textContent='Check again'
     }finally{start.disabled=select.disabled=false}
   }
-  select.onchange=()=>{if(present&&readTyped)wakeLang=select.value;populate();previewInfo.textContent='';check()}
+  select.onchange=()=>{populate();previewInfo.textContent='';check()}
   start.onclick=()=>{
     if(mode!=='available')return check(mode==='downloadable')
     if(busy){info.textContent='Wait for the current answer before enabling voice.';return}
     if(engine.mode!=='local'){info.textContent='Choose the local model first.';return}
     stop()
     if(config.kokoro)enableAudio()
-    wakeLang=select.value
-    muted=!say.checked
+    stored.nomiWakeLanguage=wakeLang=select.value
+    if(!present&&wakeLang.startsWith('ar')){prefs.language=wakeLang;showLanguage()}
+    setReadAloud(say.checked)
     conversation=chat.checked&&!muted
     canInterrupt=barge.checked
     pauseSeconds=Number(duration.value)
@@ -1268,7 +1389,9 @@ function wakeSettings(){
     dialog.close()
     enableAudio()
     if(cueEnabled)loadCue(cueVoice())
-    wake.enable(wakeLang)
+    const source=arabicSource(wakeLang)
+    if(source)wake.enable('en-US',monitoring=>whisperTurn(student.record,source,monitoring))
+    else wake.enable(wakeLang)
   }
   check()
 }
@@ -1288,6 +1411,7 @@ $('#settings').onclick=()=>{
   option('Switch theme',$('#theme').onclick,'sun-moon')
   option('Choose model',$('#model').onclick,'cpu')
   option('Voice preferences',voiceSettings,'audio-lines')
+  if(!present&&!current.temporary&&!campus&&engine.mode==='local')option('Personal memory',desk.memory,'brain')
   option('Keyboard shortcuts',shortcuts,'keyboard')
   option('System health & performance',health,'activity')
   option('Study desk',desk.home,'graduation-cap')
@@ -1356,15 +1480,77 @@ function artifact(text){
   dialog.addEventListener('close',()=>dialog.classList.remove('wide'),{once:true})
   format(el('div','',dialog),text)
 }
+function interruptOption(){
+  const check=el('input','',el('label','Interrupt voice chat by speaking ',dialog))
+  check.type='checkbox'
+  check.id='voice-chat-interrupt'
+  check.checked=interruptVoiceChat
+  check.onchange=()=>{interruptVoiceChat=check.checked}
+  el('small','For this tab, keep the microphone on while Nomi answers a voice chat. Say “stop” or ask a new question. Use headphones to reduce echo.',dialog)
+}
+const languageButton=$('#language')
+const shortName={'':'Auto','en-US':'English','fr-FR':'Français',ar:'العربية','ar-MA':'الدارجة'}
+function showLanguage(){
+  const locale=prefs.language||''
+  languageButton.querySelector('span').textContent=shortName[locale]||'Auto'
+  languageButton.title='Speech language · '+(languages.find(([key])=>key===locale)?.[1]||'Automatic')
+  languageButton.setAttribute('aria-label',languageButton.title)
+}
+function changeLanguage(locale){
+  prefs.language=locale
+  showLanguage()
+  if(wake.enabled){
+    wake.disable()
+    notice('Speech language changed. Enable Hey Nomi again to check its speech pack.')
+  }
+  wakeLang=locale||'en-US'
+  stored.nomiWakeLanguage=wakeLang
+}
+languageButton.onclick=()=>{
+  if(listening||speaking||busy)return notice('Stop the current turn before changing languages.')
+  modal('Speech language')
+  const menu=el('div','',dialog)
+  menu.className='language-list'
+  for(const [locale,name] of languages){
+    const item=button(menu,'',()=>{
+      changeLanguage(locale)
+      dialog.close()
+    })
+    const copy=el('span','',item)
+    el('strong',name,copy)
+    const source=speechInput(config.speechModels,voiceDesk.model,locale)
+    el('small',locale?(source.model?'Whisper '+source.model:'Browser speech pack')+
+      (locale==='ar-MA'?' · Moroccan Arabic, experimental':''):'Detect language from your question',copy)
+    const checked=(prefs.language||'')===locale
+    item.setAttribute('aria-pressed',String(checked))
+    if(checked)item.insertAdjacentHTML('beforeend',icon('check'))
+  }
+  option('Voice preferences',voiceSettings,'sliders-horizontal')
+  render()
+}
+showLanguage()
 function voiceSettings(){
   modal('Voice preferences')
   voiceDesk.settings(dialog)
   const select=el('select','',el('label','Speech language ',dialog))
-  for(const [value,name] of Object.entries({'':'Browser default','en-US':'English','fr-FR':'Français','ar-MA':'العربية (المغرب)'})){
+  for(const [value,name] of languages){
     el('option',name,select).value=value
   }
+  select.id='reply-language'
   select.value=prefs.language||''
-  select.onchange=()=>{prefs.language=select.value}
+  const info=el('small','',dialog)
+  function explain(){
+    const lang=select.value
+    const source=speechInput(config.speechModels,voiceDesk.model,lang)
+    const name=selectedVoice(availableVoices(playbackLanguage()))?.name
+    info.textContent=lang?[
+      source.model?'Whisper '+source.model:'Needs an installed browser speech pack',
+      name||'Text only',lang==='ar-MA'?'Darija is experimental. Review the transcript before sending.':''
+    ].filter(Boolean).join(' · '):(source.language||['base','small','turbo'].includes(source.model)?'Automatic detects the spoken language. Select Arabic or Darija for short questions.':'English transcription only. Install multilingual Whisper for Arabic.')
+  }
+  select.onchange=()=>{changeLanguage(select.value);explain()}
+  dialog.querySelector('#speech-model')?.addEventListener('change',explain)
+  explain()
   for(const key of ['rate','volume']){
     const label=el('label','',dialog)
     const caption=el('span','',label)
@@ -1376,13 +1562,14 @@ function voiceSettings(){
   const wrap=el('label','',dialog)
   const check=el('input','',wrap)
   check.type='checkbox'
-  const typed=el('input','',el('label','Read typed replies aloud in this tab ',dialog))
+  const typed=el('input','',el('label','Read replies aloud ',dialog))
   typed.type='checkbox'
-  typed.checked=readTyped
-  typed.onchange=()=>{readTyped=typed.checked}
+  typed.checked=!muted
+  typed.onchange=()=>setReadAloud(typed.checked)
   check.checked=continuous
   check.onchange=()=>{continuous=check.checked}
   wrap.append(' Listen again after each voice reply in this tab')
+  if(student&&voiceDesk.model&&!present)interruptOption()
   el('small','Press Stop or Escape to interrupt. Speech uses installed on-device packs.',dialog)
 }
 function health(){
@@ -1395,7 +1582,11 @@ function health(){
       const gb=n=>(n/2**30).toFixed(1)
       panel.replaceChildren()
       const rows={
-        'English speech':config.kokoro?'Kokoro 82M · local CPU':'Installed voices',
+        'At startup':h.placement&&h.placement.model+' · '+h.placement.device,
+        'Model in VRAM':h.placement&&h.placement.gpuMiB+' / '+h.placement.loadedMiB+' MiB',
+        'English speech':selectedVoice(availableVoices('en-US'))?.name||'No installed voice',
+        'Local voices':config.voices?.join(', ')||'System defaults',
+        'Recognition':config.speechModels?.join(', ')||'Browser',
         'Hey Nomi':wakeButton.textContent,
         'SQLite':h.db+' chats',
         'System RAM':gb(h.ram-h.free)+' / '+gb(h.ram)+' GB',
@@ -1419,17 +1610,25 @@ function health(){
 }
 // A shutdown signal is read-only. A browser tab cannot turn off the host.
 let campus=false,lastPlayback=0
-const voiceDesk=audioDesk({config,input,update,notice,onUpload:file=>{sampleDraft=false;listen(false,file)}})
+const voiceDesk=audioDesk({config,input,update,notice,onUpload:file=>listen(false,file)})
 const studioPanel=studio({
   config,prefs,voiceDesk,availableVoices,playbackLanguage,modal,dialog,button,el,render,notice,update,
   preview:text=>speak(text),preferences:voiceSettings,
   onChange(){wake.disable();update();checkLink()},
-  readAloud:{get:()=>readTyped,set:v=>{readTyped=v}}
+  readAloud:{get:()=>!muted,set:setReadAloud}
 })
 const {engine}=studioPanel
 const pipeline=createPipeline({
   prompt:campusPrompt,icons:render,modal,prepare:()=>api('prepare-services',{}),
-  reset:()=>navigate(null,()=>{campus=true;showScope();input.focus()})
+  canGuide:()=>{
+    if(busy||listening||hasDraft()){notice('Finish the current message before moving on.');return false}
+    if(speaking)silence()
+    campus=true
+    showScope()
+    update()
+    return true
+  },
+  reset:after=>navigate(null,()=>{campus=true;showScope();input.focus();after?.()})
 })
 function showScope(){
   document.body.classList.toggle('campus',campus)
@@ -1437,7 +1636,7 @@ function showScope(){
   $('#scope').title='Leave campus desk'
   $('#campus').setAttribute('aria-pressed',String(campus))
   $('#pipeline').classList.toggle('ready',!!current?.messages.at(-1)?.service)
-  $('#intro h1').textContent=campus?'Campus print desk':present?'Ask Nomi a question':current?.temporary?'Temporary chat':'How can I help you today?'
+  $('#intro h1').textContent=campus?'Campus print desk':present?'Ask Nomi a question':current?.temporary?'Temporary chat':'How can I help today?'
   input.placeholder=campus?'Ask about your print job…':'Ask Nomi anything…'
 }
 function campusPrompt(text){
@@ -1448,7 +1647,7 @@ function campusPrompt(text){
   update()
   input.focus()
 }
-$('#scope').onclick=()=>{campus=false;showScope();input.focus()}
+$('#scope').onclick=()=>{pipeline.hideGuide();campus=false;showScope();input.focus()}
 $('#campus').hidden=$('#pipeline').hidden=!student
 $('#upload').hidden=!voiceDesk.model
 $('#upload').onclick=()=>voiceDesk.upload()
@@ -1461,7 +1660,6 @@ $('#sample').onclick=$('#clips').onclick=()=>{
     option(label,()=>playSample(key),'circle-play')
   }
 }
-let sampleDraft=false
 async function playSample(key){
   stop()
   const controller=new AbortController()
@@ -1484,7 +1682,6 @@ async function playSample(key){
     })
     if(listening!==turn||hasDraft())return
     listening=null
-    sampleDraft=true
     listen(false,file)
   }catch{if(!controller.signal.aborted)notice('Unable to play sample. Try uploading the WAV from samples.')}
   finally{

@@ -1,0 +1,108 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {replyLocale,voiceCommand} from '../public/live.js'
+import {voiceChoices} from '../public/neural.js'
+import {speechInput} from '../public/audio-desk.js'
+import {watchReply,question,distinctSpeech,pauseRequest,wakeLoop} from '../public/wake.js'
+import {memoryRequest} from '../public/logic.js'
+import {installedVoices,renderVoice} from '../campus/piper.mjs'
+
+test('Voice locale is bounded, respects explicit preference and distinguishes Darija',()=>{
+  assert.equal(replyLocale('What is a cat?'),'')
+  assert.equal(replyLocale('Bonjour, comment ça va ?'),'fr-FR')
+  assert.equal(replyLocale('ما هي عاصمة المغرب؟'),'ar')
+  assert.equal(replyLocale('شنو هي عاصمة المغرب؟'),'ar-MA')
+  assert.equal(replyLocale('ch7al kayn?'),'ar-MA')
+  assert.equal(replyLocale('Comment ça va ?','en-US'),'en-US')
+  assert.equal(replyLocale('Hello','constructor'),'')
+  assert.equal(question('يا نومي، شنو هو SQL؟'),'شنو هو SQL؟')
+  assert.equal(question('Salut Nomi, bonjour'),'bonjour')
+  assert.equal(question('تكلمت مع نومي'),null)
+  assert.ok(pauseRequest('حبس!'))
+  assert.ok(pauseRequest('Arrête.'))
+  assert.ok(distinctSpeech('Why now?','Here is some text.',false))
+  assert.ok(distinctSpeech('Stop','Try a stop sign',true))
+  assert.equal(voiceCommand('صافي'),'standby')
+  assert.equal(voiceCommand('Répète !'),'repeat')
+})
+
+test('Whisper selection never silently uses an English-only recognizer for Arabic',()=>{
+  assert.equal(speechInput(['base.en'],'base.en','ar-MA').model,undefined)
+  assert.deepEqual(speechInput(['base','small'],'base.en','ar-MA'),{model:'small',language:'arabic'})
+  assert.deepEqual(speechInput(['base'],'base.en','fr-FR'),{model:'base',language:'french'})
+  assert.deepEqual(speechInput(['base.en'],'base.en',''),{model:'base.en',language:''})
+})
+test('Local voice packs only appear when installed and accept fixed IDs',async()=>{
+  const config={voices:['en_lessac','fr_siwis','ar_kareem'],kokoro:true}
+  assert.equal(voiceChoices(config,'fr-FR',[])[0].id,'fr_siwis')
+  assert.equal(voiceChoices(config,'ar-MA',[])[0].id,'ar_kareem')
+  assert.equal(voiceChoices(config,'en-US',[])[0].id,'en_lessac')
+  assert.deepEqual(voiceChoices({},'ar',[]),[])
+  assert.ok(installedVoices().every(v=>config.voices.includes(v)))
+  await assert.rejects(renderVoice('Hello','../anything',1),/Unknown voice/)
+})
+function microphone(){
+  const calls=[],levels=[],sent=[]
+  let allowed=true,finished=0
+  const mic=watchReply({
+    allowed:()=>allowed,
+    record:opts=>{const capture={...opts,abort(){this.closed=true}};calls.push(capture);return capture},
+    duck:value=>levels.push(value),interrupt:q=>sent.push(q),finished:()=>finished++,fail:assert.fail
+  })
+  mic.add('The capital of Morocco is Rabat.')
+  return {calls,mic,levels,sent,block:()=>{allowed=false},get finished(){return finished}}
+}
+test('Whisper lowers volume on speech, rejects echo, then handles one interruption',()=>{
+  const {calls,mic,levels,sent}=microphone()
+  calls[0].onSpeech()
+  assert.equal(levels.at(-1),true)
+  calls[0].onText('The capital of Morocco')
+  assert.equal(levels.at(-1),false)
+  assert.equal(calls.length,2)
+  mic.add('This is the second sentence.')
+  calls[1].onSpeech()
+  assert.equal(mic.finish(),true)
+  calls[1].onText('What about France?')
+  calls[1].onText('late results')
+  assert.deepEqual(sent,['What about France?'])
+  assert.equal(calls[1].closed,true)
+})
+test('Cancellation, stale recognition, silence and draft protection release the microphone',()=>{
+  for(const reason of ['cancel','draft','idle','echo']){
+    const r=microphone()
+    const c=r.calls[0]
+    if(reason!=='idle')c.onSpeech()
+    if(reason==='cancel')r.mic.cancel()
+    if(reason==='draft')r.block()
+    if(reason==='idle')assert.equal(r.mic.finish(),false)
+    if(reason==='echo'){r.mic.finish();c.onText('Morocco is Rabat.');assert.equal(r.finished,1)}
+    c.onText('ignored new question')
+    assert.equal(c.closed,true)
+    assert.equal(r.levels.at(-1),false)
+    assert.deepEqual(r.sent,[])
+  }
+})
+test('Stop during generation cuts in before the first audio and never creates a second turn',()=>{
+  const states=[],sent=[]
+  let cuts=0,mic
+  class Recognition{
+    start(){mic=this;this.onstart()}
+    abort(){}
+  }
+  const loop=wakeLoop({Recognition,allowed:()=>true,status:s=>states.push(s),fail:assert.fail,
+    interrupt:()=>cuts++,submit:q=>{if(!pauseRequest(q))sent.push(q)}})
+  loop.enable('en-US')
+  loop.monitor('')
+  assert.equal(states.at(-1),'Thinking')
+  for(const isFinal of [false,true])mic.onresult({resultIndex:0,results:[{0:{transcript:'Stop!'},isFinal}]})
+  loop.disable()
+  assert.equal(cuts,1)
+  assert.deepEqual(sent,[])
+})
+test('Personal preferences require a specific request',()=>{
+  for(const text of ['remember that I prefer examples','/remember I prefer examples','retiens que I prefer examples','عقل بلي I prefer examples'])
+    assert.deepEqual(memoryRequest(text),{kind:'memory',text:'I prefer examples'})
+  assert.ok(memoryRequest('What do you remember about me?').show)
+  assert.equal(memoryRequest('Do you remember my name?'),null)
+  assert.equal(memoryRequest('I like blue.'),null)
+})

@@ -1,9 +1,9 @@
-const prefix=/^hey[\s,.-]+(?:nomi|nomie|no[ -]?me|know[ -]?me|naomi)(?=$|[\s,.!?:;—-])[\s,.!?:;—-]*/iu
+const prefix=/^(?:hey|hé|salut|هاي|هي|يا)[\s,،.-]+(?:nomi|nomie|no[ -]?me|know[ -]?me|naomi|نومي|نومى)(?=$|[\s,،.!?:;؟–—])[\s,،.!?:;؟–—]*/iu
 
 // Only a leading wake phrase can arm a turn. Never retain ambient transcripts.
 export function question(text,armed=false){
   const value=text.trim()
-  if(/^nomi[.!?,]*$/iu.test(value))return ''
+  if(/^(?:nomi|نومي)[.!?,؟،]*$/iu.test(value))return ''
   const match=prefix.exec(value)
   if(!match&&!armed)return null
   return value.slice(match?.[0].length||0).trim()
@@ -16,8 +16,8 @@ export async function pack(Recognition,lang,install=false){
   return Recognition.available(options)
 }
 
-const normalize=s=>s.toLowerCase().replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-const stopWords=/^(?:(?:please|nomi) )?(?:stop|pause|wait|hold on|one second|quiet|enough|stop talking|stop speaking|be quiet|arrête|attends|توقف)(?: please| nomi)?$/u
+const normalize=s=>s.toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/gu,'').replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+const stopWords=/^(?:(?:please|nomi) )?(?:stop|pause|wait|hold on|one second|quiet|enough|stop talking|stop speaking|be quiet|arrête|arrete|attends|وقف|حبس|تسنى|انتظر|باراكا|توقف)(?: please| nomi)?$/u
 export function pauseRequest(text){return stopWords.test(normalize(text))}
 
 // Ignore words that the speakers may be feeding back to the microphone.
@@ -26,18 +26,107 @@ export function distinctSpeech(line,output,final){
   const s=normalize(line)
   if(!s||/^(?:um+|uh+|hm+|mm+|mhm|huh)$/u.test(s))return false
   const spoken=' '+normalize(output)+' '
+  // A deliberate stop command takes precedence over a word in a long reply.
+  if(pauseRequest(s)&&(final||!spoken.includes(' '+s+' ')))return true
   if(spoken.includes(' '+s+' '))return false
   if(prefix.test(line)||/^nomi$/u.test(s))return true
-  if(final&&/^(?:why|what|how|when|where|repeat|continue|pourquoi|comment|ماذا)$/u.test(s))return true
+  if(final&&/^(?:why|what|how|when|where|repeat|continue|pourquoi|comment|répète|ماذا|علاش|شنو|كيفاش|عاود|صافي|ماذا)$/u.test(s))return true
   if(pauseRequest(s)||/^(?:stop|wait|pause|hold on|actually|no|thats all|stop listening)\b/.test(s))return true
   const words=s.split(' ')
+  if(words.length===2&&/^(?:what|how|why|when|where|which|change|explain|quel|quelle|comment|واش|شنو|كيفاش|علاش) /u.test(s))return true
   if(words.length<(final?2:3))return false
   const novel=words.filter(w=>!spoken.includes(' '+w+' ')).length
   return novel>=2&&novel/words.length>=.45
 }
 
+// For push-to-talk conversations the user may opt into local Whisper during
+// playback. Lower volume on speech onset, but only cut on a distinct final.
+export function watchReply({record,allowed,duck,interrupt,finished,fail}){
+  let capture,output='',active=false,ended=false,closed=false
+  function cancel(){
+    if(closed)return
+    closed=true
+    capture?.abort()
+    capture=null
+    duck(false)
+  }
+  function next(){
+    if(closed||!allowed())return cancel()
+    const current=capture=record({
+      onSpeech(){
+        if(closed||current!==capture)return
+        if(!allowed())return cancel()
+        active=true
+        duck(true)
+      },
+      onText(text,ms){
+        if(closed||current!==capture)return
+        if(!allowed())return cancel()
+        if(!distinctSpeech(text,output,true))return reset()
+        cancel()
+        interrupt(text,ms)
+      },
+      onError(message){
+        if(closed||current!==capture)return
+        if(message.startsWith('No clear speech'))return reset()
+        cancel()
+        fail(message)
+        if(ended)finished()
+      }
+    })
+  }
+  function reset(){
+    active=false
+    duck(false)
+    if(ended){cancel();finished()}
+    else next()
+  }
+  return {
+    cancel,
+    add(text){
+      output=(output+' '+text).slice(-1100)
+      if(!capture&&!closed)next()
+    },
+    finish(){
+      ended=true
+      if(active&&!closed)return true
+      cancel()
+      return false
+    }
+  }
+}
+
+// In Arabic mode only the wake phrase uses the browser pack. Start a fresh
+// recording after the cue, never upload standby microphone audio to Whisper.
+export function whisperTurn(record,source,monitoring=false){
+  let capture,closed=false
+  return {
+    start(){
+      const engine=this
+      capture=record({...source,interrupting:monitoring,
+        onPhase(){
+          if(!closed&&capture.label==='Listening')engine.onstart()
+          if(!closed&&capture.label==='Transcribing')engine.onprocessing?.()
+        },
+        onSpeech(){if(!closed)engine.onspeechstart?.()},
+        onText(text,ms){
+          if(closed)return
+          engine.onresult({resultIndex:0,results:[{0:{transcript:text},isFinal:true}]},ms)
+          if(!closed)engine.onend()
+        },
+        onError(message){
+          if(closed)return
+          if(message.startsWith('No clear speech'))engine.onend()
+          else engine.onerror({error:'whisper',message})
+        }
+      })
+    },
+    abort(){closed=true;capture?.abort()}
+  }
+}
+
 export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,interrupt,followSeconds=()=>8,delay=setTimeout,cancel=clearTimeout,now=()=>performance.now()}){
-  let enabled=false,lang,rec,retry,deadline,armed=false,rapid=0
+  let enabled=false,lang,turnFactory,rec,retry,deadline,armed=false,rapid=0
   let cue,cueDelay,awaitingStart=false
   let follow=false,expires=0,tick
   let watching=false,cutIn=false,output='',echoUntil=0
@@ -50,7 +139,8 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
   function monitor(sentence){
     if(!enabled||!interrupt||!allowed(true)||cutIn)return
     if(!watching){clear();watching=true}
-    output=(output+' '+sentence).slice(-1100)
+    output=(output+' '+sentence).trim().slice(-1100)
+    if(rec&&sentence)status('Speaking')
     sync()
   }
   function clear(){
@@ -120,13 +210,20 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
     status('Ask now')
     armTimer(8000)
   }
+  function beginTurn(engine){
+    if(!turnFactory||rec!==engine)return
+    rec=null
+    engine.abort()
+    awaitingStart=true
+    schedule(80)
+  }
   function confirmWake(engine){
     cueDelay=undefined
     if(!enabled||!armed||follow||!allowed())return sync()
     if(rec!==engine)return
     let clip
-    try{clip=acknowledge()}catch{return}
-    if(!clip)return
+    try{clip=acknowledge?.()}catch{}
+    if(!clip)return beginTurn(engine)
     cue=clip
     cancel(deadline)
     expires=0
@@ -153,7 +250,8 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
     }
     if(rec||cue||retry!==undefined)return
     try{
-      const engine=rec=new Recognition()
+      const localTurn=turnFactory&&(armed||watching||follow||awaitingStart||cutIn)
+      const engine=rec=localTurn?turnFactory(watching):new Recognition()
       engine.processLocally=true
       if(engine.processLocally!==true)return error('Local recognition unavailable.')
       engine.lang=lang
@@ -164,7 +262,7 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
       engine.onstart=()=>{
         if(rec!==engine)return
         if(!available())return sync()
-        if(watching){status('Speaking');return}
+        if(watching){status(output?'Speaking':'Thinking');return}
         if(follow){
           if(!expires){
             armTimer(1000*followSeconds())
@@ -177,7 +275,21 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
           arm()
         }else status(armed?'Ask now':'Listening')
       }
-      engine.onresult=e=>{
+      if(localTurn){
+        engine.onspeechstart=()=>{
+          if(rec!==engine||!available()||watching)return
+          cancel(tick)
+          armTimer(35000)
+          status('Hearing')
+        }
+        engine.onprocessing=()=>{
+          if(rec!==engine||!available()||watching)return
+          cancel(tick)
+          armTimer(30000)
+          status('Transcribing')
+        }
+      }
+      engine.onresult=(e,ms)=>{
         if(rec!==engine)return
         if(!available())return sync()
         if(expires&&now()>=expires)return standby()
@@ -206,6 +318,13 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
             }
             continue
           }
+          if(turnFactory&&!localTurn){
+            if(question(raw)===null)continue
+            armed=true
+            arm()
+            confirmWake(engine)
+            return
+          }
           const text=question(raw,armed)
           if(text===null)continue
           if(!text){
@@ -219,12 +338,13 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
           clear()
           status('Paused')
           schedule(700)
-          submit(text)
+          submit(text,ms)
           return
         }
       }
       engine.onerror=e=>{
         if(rec!==engine||e.error==='no-speech')return
+        if(e.error==='whisper')return error(e.message)
         error(e.error==='not-allowed'?'Allow microphone access for this site.':'Local speech stopped ('+e.error+').')
       }
       engine.onend=()=>{
@@ -234,12 +354,13 @@ export function wakeLoop({Recognition,allowed,status,submit,fail,acknowledge,int
         if(rapid>=3)return error('Microphone stopped repeatedly. Check your input device.')
         schedule(300)
       }
-      status(watching?'Speaking':follow?'Get ready':armed?'Ask now':'Starting')
+      status(watching?(output?'Speaking':'Thinking'):follow?'Get ready':armed?'Ask now':'Starting')
       engine.start()
     }catch{error('Unable to start local speech recognition.')}
   }
-  return {sync,disable,followUp,standby,monitor,get monitoring(){return watching},get armed(){return armed||follow},get enabled(){return enabled},enable(locale){
+  return {sync,disable,followUp,standby,monitor,get monitoring(){return watching},get armed(){return armed||follow},get enabled(){return enabled},enable(locale,factory=null){
     clear()
+    turnFactory=factory
     lang=locale
     rapid=0
     enabled=true

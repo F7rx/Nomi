@@ -4,19 +4,25 @@
 
 After [setup](../README.md), run `npm test` and record the outcome ________. Automated tests exercise the code. Use the checks below to assess the actual microphone, speaker, presentation and model. Mark each line **Pass**, **Retry** or **Untested**. Record what happened on a retry. Use fictional information only.
 
-**Quick feedback.** Open **Campus desk → Run guided tests**. Select a sample to put it in the composer or speak it yourself. Return via **Pipeline → Guided tests** and mark **Pass** or **Retry**. Selecting the same rating clears it. **Export results** downloads `nomi-campus-checks.json` with seven check names, IDs and ratings. Use **Copy report** to paste the same ratings into feedback. Export before closing or reloading the tab. No transcripts, recordings, keys or timings go in the file. Use this sheet for measurements and comments.
+**Guided rehearsal.** Choose **Campus desk → Run guided tests → Start**. To repeat one check, expand it and select **Practice**. Read the prompt aloud or choose **Use text** to edit it before sending. Compare the reply with the expected result and open **Pipeline → Live trace** for evidence. Use **Next prompt** for a multi-turn check. **Pass** advances to the next untested check. **Retry** marks this check and returns to its first prompt. You decide the result. Use a real microphone and speakers for the voice check.
+
+**Feedback.** Open **Results** to review the seven manual ratings. Refreshing the same tab keeps the ratings when session storage is available. It does not restore a temporary conversation. The presentation and ordinary chat have separate checklists. **Reset** asks for a second click and clears ratings only. Before closing the tab, choose **Export results** for `nomi-campus-checks.json` or **Copy report** for text. No transcripts, recordings, keys or timings are included.
+
 
 ## Core demonstration · 15 points
+
+The five itemized criteria total 15 points. Multiple rows for a single criterion share its points. The brief also labels the core as 14 in its heading. These are practice checks, not a predicted score.
 
 | Criterion | Action | Expected evidence | Result / notes |
 |---|---|---|---|
 | Business and architecture · 3 | Explain who needs printing help. Trace a pickup question through the [diagram](defense.md) and [workflow](../campus/workflow.json). | The presenter can explain speech, retrieval, model, policy checks, tools and playback, plus what still needs a staff member. | ______ |
-| Speech input · part of 5 | Dictate “What do I need to collect my order?” in English and pause. Correct one word before sending. | Recording stops automatically. The editable transcript is visible and the corrected version reaches chat. | ______ |
-| Audio upload · part of 5 | Transcribe an English WAV under 8 MB and 30 seconds. Repeat with a silent clip. | Clear speech produces an editable draft. Silence produces a useful error and sends nothing. | ______ |
-| Speech output · part of 5 | Use voice chat for the pickup question. Replay the reply. | Speech is intelligible and free of raw Markdown, URLs and tool JSON. Text remains visible. | ______ |
-| n8n and model · part of 4 | Expand **n8n ready** and send the pickup question. Inspect **Live trace**. | Production path `/webhook/nomi-campus`, workflow time, actual provider, model decision and source. A ready indicator alone is insufficient. | ______ |
-| Tools and memory · part of 4 | Ask “How much for forty black and white pages?” → “Make that sixty.” → “And in color?” in one chat. | 20 → 27 → 108 MAD. Prior turns carry ink then quantity. Inspect **Tool calls** and **Conversation memory**. | ______ |
-| Visual output and UX · 3 | Ask “Check order one zero four two.” Then check 1043 and 9999. | Ready, printing and unknown respectively. Only 1042 shows a QR. Scanning reveals an order reference and card check, with no payment or authorization. | ______ |
+| Speech input · part of 3 | Dictate “What do I need to collect my order?” in English and pause. Correct one word before sending. | Recording stops automatically. The editable transcript is visible and the corrected version reaches chat. | ______ |
+| Audio upload · part of 3 | Transcribe an English WAV under 8 MB and 30 seconds. Repeat with a silent clip. | Clear speech produces an editable draft. Silence produces a useful error and sends nothing. | ______ |
+| Speech output · part of 3 | Use voice chat for the pickup question. Replay the reply. | Speech is intelligible and free of raw Markdown, URLs and tool JSON. Text remains visible. | ______ |
+| n8n and model · part of 3.5 | Expand **n8n ready** and send the pickup question. Inspect **Live trace**. | Production path `/webhook/nomi-campus`, workflow time, actual provider, model decision and source. A ready indicator alone is insufficient. | ______ |
+| Tools and memory · part of 3.5 | Ask “How much for forty black and white pages?” → “Make that sixty.” → “And in color?” in one chat. | 20 → 27 → 108 MAD. Prior turns carry ink then quantity. Inspect **Tool calls** and **Conversation memory**. | ______ |
+| Private knowledge and RAG · 3.5 | Ask “What do I need to collect my order?” then “Can you deliver to my home?” | Verify that the first answer uses the Collection guide. Show its passage and ranking in Live trace. The second answer must decline to confirm delivery. Explain the 15 passages, local MiniLM embeddings and top three results. | ______ |
+| Visual output and UX · 2 | Ask “Check order one zero four two.” Then check 1043 and 9999. | Ready, printing and unknown respectively. Only 1042 shows a QR. Scanning reveals an order reference and card check, with no payment or authorization. | ______ |
 
 ## Enhancements · up to 5 combined
 

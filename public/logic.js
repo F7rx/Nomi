@@ -44,6 +44,13 @@ export async function semantic(items,query,api){
   }
   return results.sort((a,b)=>b.score-a.score)
 }
+export function memoryRequest(text){
+  const phrase=text.trim().replace(/[.!?؟]+$/u,'').trim()
+  if(/^(?:\/memory|what do you remember(?: about me)?|show (?:my )?(?:memories|saved preferences)|mes préférences|que sais-tu de moi|ماذا تتذكر عني|شنو كتعرف عليا)$/iu.test(phrase))return {show:true}
+  const match=text.trim().match(/^(?:remember(?: that)?|\/remember|souviens-toi que|retiens que|تذكر أن|تذكر|عقل على|عقل بلي)[: ،]+(.+)$/iu)
+  return match&&match[1].trim()?{kind:'memory',text:match[1].trim()}:null
+}
+
 export function command(text){
   const match=text.trim().match(/^(remember(?: that)?|add (?:a )?task|remind me to|\/task|\/remember)[: ]+(.+)$/i)
   if(!match)return null

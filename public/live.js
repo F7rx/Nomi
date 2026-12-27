@@ -1,11 +1,23 @@
+export const languages=[
+  ['','Automatic'],['en-US','English'],['fr-FR','Français'],['ar','العربية · Arabic'],['ar-MA','الدارجة المغربية · Darija (beta)']
+]
+export function replyLocale(text,preferred=''){
+  if(preferred&&languages.some(([key])=>key===preferred))return preferred
+  if(/(?:^|\s)(?:chno|chnou|wach|kifach|bghit|3lach|ch7al|darija)\b/iu.test(text)
+    ||/(?:^|\s)(?:شنو|واش|كيفاش|بغيت|علاش|دابا|شحال|فين|كتعرف|بالدارجة)(?:\s|$|[؟،!])/u.test(text))return 'ar-MA'
+  if(/\p{Script=Arabic}/u.test(text))return 'ar'
+  if(/(?:^|\s)(?:bonjour|salut|merci|pourquoi|explique|comment|donne[- ]moi|quel(?:le)?s?|qu.est.ce|peux[- ]tu|combien|résume|écris|définis|c.est quoi|en français)(?=\s|$|[,.?!-])/iu.test(text))return 'fr-FR'
+  return ''
+}
+
 export function voiceCommand(text){
-  const phrase=text.trim().toLowerCase().replaceAll('’',"'").replace(/[.!?]+$/,'').trim()
-  if(['repeat that','repeat the answer','répète la réponse'].includes(phrase))return 'repeat'
-  if(['stop listening','turn off the microphone',"arrête de m'écouter"].includes(phrase))return 'off'
-  if(["that's all",'end conversation','back to standby',"c'est tout"].includes(phrase))return 'standby'
-  if(['cancel','never mind','nevermind','annule'].includes(phrase))return 'cancel'
-  if(['mute replies','silent mode'].includes(phrase))return 'mute'
-  if(['unmute replies','speak replies'].includes(phrase))return 'unmute'
+  const phrase=text.trim().toLowerCase().replaceAll('’',"'").replace(/[.!?؟،]+$/,'').trim()
+  if(['répète','عاود','عاود الجواب','أعد الجواب','كرر','repeat that','repeat the answer','répète la réponse'].includes(phrase))return 'repeat'
+  if(['حبس الميكرو','أوقف الاستماع','توقف عن الاستماع','stop listening','turn off the microphone',"arrête de m'écouter"].includes(phrase))return 'off'
+  if(['صافي','هذا كل شيء',"that's all",'end conversation','back to standby',"c'est tout"].includes(phrase))return 'standby'
+  if(['إلغاء','الغي','بلاش','cancel','never mind','nevermind','annule'].includes(phrase))return 'cancel'
+  if(['coupe le son','كتم الصوت','mute replies','silent mode'].includes(phrase))return 'mute'
+  if(['remets le son','شغل الصوت','unmute replies','speak replies'].includes(phrase))return 'unmute'
   return null
 }
 
@@ -39,7 +51,7 @@ export function context(messages){
 
 // Only emit stable sentence boundaries. Hold unfinished code blocks and Markdown links.
 export function sentenceEnd(raw){
-  for(const m of raw.matchAll(/[.!?؟。！？]+["'”’»)]*(?=\s)|\n{2,}/gu)){
+  for(const m of raw.matchAll(/[.!?؟؟。！？]+["'”’»)]*(?=\s)|\n{2,}/gu)){
     const end=m.index+m[0].length
     const prefix=raw.slice(0,end)
     if((prefix.match(/```/g)||[]).length%2)continue
@@ -50,7 +62,26 @@ export function sentenceEnd(raw){
   return 0
 }
 
-export function speechStream({synth,make,onStart,onIdle,onError}){
+// Start Kokoro at a natural pause when a long opening sentence is still
+// streaming. Require a word after the boundary. Never guess inside markup.
+export function openingPhrase(raw){
+  if(/[\x60[\]<>]|https?:\/\/|www\.|\n/.test(raw))return 0
+  const sentence=sentenceEnd(raw)
+  const lead=raw.slice(0,sentence||raw.length)
+  for(const m of lead.matchAll(/[,؛،;:，؛،]|\s[–—]/gu)){
+    const end=m.index+m[0].length
+    if(end<22||end>100||!/^\s+[\p{L}\p{N}]/u.test(lead.slice(end)))continue
+    if(lead.slice(0,end).trim().split(/\s+/).length<4)continue
+    return end
+  }
+  // A completed introductory phrase can precede a long subordinate clause.
+  const join=/\s+(?:because|although|while|which|but|so that|caused by|formed when|such as|used to|that|when|where)\s+\p{L}/iu.exec(lead.slice(26,116))
+  if(!join)return 0
+  const end=26+join.index
+  return lead.slice(0,end).trim().split(/\s+/).length>=5?end:0
+}
+
+export function speechStream({synth,make,onStart,onIdle,onError,early=false}){
   const queue=[]
   let buffer='',active=null,ended=false,closed=false,played=false
   function cancel(){
@@ -97,9 +128,13 @@ export function speechStream({synth,make,onStart,onIdle,onError}){
   }
   return {
     cancel,
-    push(chunk){
+    push(chunk,verified=false){
       if(closed||ended||!chunk)return
       buffer+=chunk
+      if(early&&!verified&&!active&&!played&&!queue.length){
+        const cut=openingPhrase(buffer)
+        if(cut){enqueue(buffer.slice(0,cut));buffer=buffer.slice(cut)}
+      }
       let end
       while((end=sentenceEnd(buffer))){
         enqueue(buffer.slice(0,end))

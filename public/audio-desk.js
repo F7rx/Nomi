@@ -1,6 +1,6 @@
 // The browser decodes audio locally. Only 16 kHz mono PCM reaches /transcribe.
 const rate=16000, maxSeconds=30
-const models=new Map([['base.en','Whisper Base'],['tiny.en','Whisper Tiny']])
+const models=new Map([['base.en','Whisper Base'],['tiny.en','Whisper Tiny'],['base','Whisper Base · Multilingual'],['small','Whisper Small · Multilingual'],['turbo','Whisper Large v3 Turbo']])
 const noSpeech='No clear speech. Try a quieter room or move closer to the microphone.'
 
 // Count 20 ms frames, independent of the device sample rate and packet boundaries.
@@ -42,13 +42,15 @@ export async function mono16k(samples,sampleRate){
   return (await ctx.startRendering()).getChannelData(0)
 }
 
-export function speechPcm(samples){
+export function speechPcm(samples,arabic=false){
   if(samples.length>rate*maxSeconds)throw Error('Choose a recording of 30 seconds or less.')
   if(samples.length<rate*.15)throw Error('The recording is too short. Try a full question.')
   const vad=voiceActivity(rate)
   vad.push(samples)
   if(!vad.detected)throw Error(noSpeech)
-  const clip=samples.subarray(...vad.bounds)
+  const [begin,end]=vad.bounds
+  // Keep quiet consonants and a short tail before Whisper's zero padding.
+  const clip=samples.subarray(arabic?Math.max(0,begin-3200):begin,arabic?end+2400:end)
   let peak=0
   for(const s of clip)peak=Math.max(peak,Math.abs(s))
   const gain=Math.min(4,.95/peak)
@@ -107,14 +109,29 @@ export async function decodeRecording(file,signal){
   return mono
 }
 
-export async function transcribe(samples,model,signal,request=fetch){
+export function speechInput(available=[],selected,locale=''){
+  const language={'fr-FR':'french',ar:'arabic','ar-MA':'arabic','en-US':'english'}[locale]||''
+  const preferred=available.includes(selected)?selected:''
+  const multi=['base','small','turbo']
+  // Default English-only packs cannot detect another language. Honor a chosen
+  // multilingual model, otherwise route each language to an installed pack.
+  if(multi.includes(preferred))return {model:preferred,language}
+  const order=language==='arabic'?['turbo','small','base']:
+    language==='french'?multi:language==='english'?(preferred?[preferred]:['base.en','tiny.en',...multi]):['small','base','turbo']
+  const model=order.find(id=>available.includes(id))
+  if(model)return {model,language:model.endsWith('.en')?'':language}
+  if(language==='arabic'||language==='french')return {model:undefined,language}
+  return {model:preferred||available[0],language:''}
+}
+
+export async function transcribe(samples,model,signal,request=fetch,language=''){
   if(!models.has(model))throw Error('Select an installed Whisper model in Voice preferences.')
   signal.throwIfAborted()
-  const body=speechPcm(samples)
+  const body=speechPcm(samples,language==='arabic')
   let response
   try{
     response=await request('/transcribe',{method:'POST',body,
-      headers:{'Content-Type':'application/octet-stream','X-Nomi-Speech':model},
+      headers:{'Content-Type':'application/octet-stream','X-Nomi-Speech':model,...(language?{'X-Nomi-Language':language}:{})},
       signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])})
   }catch(err){
     signal.throwIfAborted()
@@ -132,7 +149,8 @@ export async function transcribe(samples,model,signal,request=fetch){
 export function audioDesk({config,input,update,notice,onUpload,onResult}){
   const installed=(config.speechModels||[]).filter(k=>models.has(k))
   const selected=localStorage.nomiSpeech
-  let model=installed.includes(selected)?selected:installed[0]||''
+  const adaptive=installed.some(k=>['base','small','turbo'].includes(k))
+  let model=installed.includes(selected)?selected:adaptive?'recommended':installed[0]||''
   let details,previous='',original=''
   function element(tag,parent,text=''){
     const node=document.createElement(tag)
@@ -162,14 +180,16 @@ export function audioDesk({config,input,update,notice,onUpload,onResult}){
       element('small',group,'Run Nomi setup to enable local Whisper dictation and audio uploads.')
       return
     }
-    const select=element('select',element('label',group,'English transcription'))
+    const select=element('select',element('label',group,'Whisper model'))
+    select.id='speech-model'
+    if(adaptive)element('option',select,'Recommended by language').value='recommended'
     for(const key of installed)element('option',select,models.get(key)).value=key
     select.value=model
     select.onchange=()=>{localStorage.nomiSpeech=model=select.value}
-    element('small',group,installed.length>1?'Base favors accuracy. Tiny uses less memory. Both run locally.':'Whisper runs locally on this device.')
+    element('small',group,adaptive?'Arabic uses multilingual Whisper. Choose Recommended to use the best installed model for each language.':'Whisper runs locally on this device.')
     const pick=element('button',group,'Transcribe a recording')
     pick.onclick=()=>{dialog.close();upload()}
-    element('small',group,'Choose up to 30 seconds of English audio (8 MB). You can edit the transcript before sending.')
+    element('small',group,'Choose up to 30 seconds of audio (8 MB). You can edit the transcript before sending.')
   }
 
   const bar=document.createElement('div')

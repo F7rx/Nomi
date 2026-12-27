@@ -62,7 +62,8 @@ dialog:has(> .pipe-desk)::backdrop{background:#0006;backdrop-filter:blur(3px)}
 .pipe-fold .pipe-sample+.pipe-sample{margin-top:6px}
 .pipe-sample span{display:flex;color:var(--mid)}
 .pipe-sample:enabled:hover{border-color:var(--dim)}
-.pipe-rate{display:flex;gap:6px}
+.pipe-rate{display:flex;gap:6px;flex-wrap:wrap}
+.pipe-rate button:last-child{margin-left:auto}
 .pipe-rate button,.pipe-bottom button,.pipe-export button{
   padding:8px 13px;border:1px solid var(--line);background:var(--card);color:var(--mid)
 }
@@ -147,3 +148,36 @@ dialog:has(> .pipe-desk)::backdrop{background:#0006;backdrop-filter:blur(3px)}
 }
 .pipe-export{flex-wrap:wrap;justify-content:flex-start}
 .pipe-export small,.pipe-export textarea{flex:1 0 100%;min-width:0}
+
+/* An optional rehearsal card keeps the current question visible during chat. */
+.pipe-desk button.guide-start{width:100%;margin:0 0 16px;background:var(--ink);color:var(--bg);border-radius:13px;padding:12px}
+#guidedRun{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 20px;width:min(744px,calc(100% - 72px));margin:3px auto 10px;background:var(--side);border:1px solid var(--line);border-radius:18px;padding:12px 16px;overflow-wrap:anywhere}
+.present #guidedRun{width:min(920px,92%)}
+#guidedRun[hidden]{display:none}
+.guide-head,.guide-actions{display:flex;align-items:center;gap:6px}
+.guide-head{grid-column:1/-1;color:var(--mid);font-size:12px;font-variant-numeric:tabular-nums}
+.guide-head strong{font-weight:550}
+.guide-head small{margin:0 5px}
+.guide-head button{margin-left:auto;padding:3px;min-height:24px;color:var(--mid)}
+#guidedRun svg{width:15px;height:15px}
+.guide-body p{font-size:16px;line-height:1.4;letter-spacing:-.02em;margin:0;font-weight:530}
+.guide-body small{font-size:12px;line-height:1.45;margin-top:5px;color:var(--mid)}
+.guide-actions{flex-wrap:wrap}
+.guide-actions button{border-radius:11px;font-size:12px;padding:8px 10px;gap:5px;min-height:34px;border:1px solid var(--line)}
+.guide-actions .guide-primary{background:var(--ink);color:var(--bg)}
+main:has(#guidedRun:not([hidden])) :is(#deskIdeas,#deskGuide,.desk-copy){display:none!important}
+main:has(#guidedRun:not([hidden])):not(.chat) .compose-area{padding-bottom:4vh}
+@media(max-width:1100px){
+ #guidedRun{grid-template-columns:1fr;gap:10px}
+}
+@media(max-width:700px){
+ #guidedRun,.present #guidedRun{width:calc(100% - 32px);padding:8px 12px;gap:6px}
+ .guide-body p{font-size:14px}
+ .guide-actions button{padding:6px 8px;min-height:32px}
+ .guide-actions svg{display:none}
+ #guidedRun:not([hidden])~.compose-area #intro{display:none}
+}
+@media(max-height:570px){#guidedRun{max-height:30dvh;overflow:auto}}
+@media(prefers-reduced-motion:no-preference){#guidedRun:not([hidden]) .guide-body{animation:pipe-enter .2s ease-out}}
+@media print{#guidedRun{display:none}}
+.campus main:has(#guidedRun:not([hidden])) #clips{display:flex;gap:6px;font-size:13px}

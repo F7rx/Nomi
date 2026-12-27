@@ -20,6 +20,7 @@
   <div class="brand"><span class="mark"></span>Nomi<button id="collapse" title="Close sidebar"><i data-lucide="panel-left"></i></button></div>
   <button id="fresh" aria-keyshortcuts="Control+i"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
   <button id="search" aria-keyshortcuts="Control+k"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
+  <div class="workspace-label">Workspace</div>
   <button id="campus" hidden><i data-lucide="printer"></i>Campus desk<i data-lucide="chevron-right"></i></button>
   <button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
   <button id="study"><i data-lucide="graduation-cap"></i>Study desk</button>
@@ -30,14 +31,14 @@
   <div class="utilities">
     <button id="present"><i data-lucide="presentation"></i>Present in new tab</button>
     <button id="settings"><i data-lucide="settings"></i>Settings</button>
-    <div class="profile"><b id="avatar"></b><div><strong id="account"></strong><small>Local profile</small></div></div>
+    <div class="profile"><b id="avatar"></b><div><strong id="account"></strong><small>Personal workspace</small></div></div>
   </div>
 </aside>
 <div id="shade"></div>
 <main>
   <header>
     <button id="expand" title="Open sidebar" aria-controls="sidebar"><i data-lucide="panel-left"></i></button>
-    <button id="model"><span>Nomi</span><i data-lucide="chevron-down"></i></button>
+    <button id="model"><i class="model-led" aria-hidden="true"></i><span>Nomi</span><i data-lucide="chevron-down"></i></button>
     <small id="state" role="status"></small>
     <button id="quiet" hidden title="Stop audio and keep generating text"><i data-lucide="volume-x"></i></button>
     <button id="standby" hidden title="Return to wake word standby">Standby</button>
@@ -58,7 +59,7 @@
         <canvas></canvas>
         <span class="mark"></span>
       </div>
-      <h1>How can I help you today?</h1>
+      <h1>How can I help today?</h1>
       <p class="desk-copy">Ask about collection, estimate a print job or find an order.</p>
     </div>
     <div id="caption" hidden dir="auto"></div>
@@ -70,20 +71,22 @@
         <input type="file" id="import" accept=".txt,.md,.csv,.pdf,.docx,.pptx" hidden>
         <button id="add" title="Attach a document"><i data-lucide="plus"></i></button>
         <button id="tool" title="Prompt tools"><i data-lucide="sliders-horizontal"></i>Tools</button>
+        <button id="language" aria-haspopup="dialog" aria-label="Speech language"><i data-lucide="languages"></i><span>Auto</span><i data-lucide="chevron-down"></i></button>
         <button id="scope" hidden aria-label="Leave campus desk"><i data-lucide="printer"></i><span>Campus desk</span><i data-lucide="x"></i></button>
         <button id="clips" title="Try a recording" aria-label="Try a recording"><i data-lucide="audio-lines"></i><span>Samples</span></button>
         <button id="upload" hidden aria-label="Upload audio" title="Upload a voice recording"><i data-lucide="file-audio"></i></button>
         <span id="voiceCue" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <button id="autoVoice" aria-label="Read replies aloud" aria-pressed="true" title="Mute spoken replies"><i data-lucide="volume-2"></i></button>
         <button id="mic" title="Dictate message"><i data-lucide="mic"></i></button>
         <button id="action" title="Start voice chat"></button>
       </div>
     </div>
     <div id="ideas" aria-label="Prompt starters">
-      <button><i data-lucide="book-open"></i>Study plan</button>
-      <button><i data-lucide="file-text"></i>Summarize</button>
-      <button><i data-lucide="layers"></i>Quiz me</button>
-      <button><i data-lucide="lightbulb"></i>Brainstorm</button>
-      <button><i data-lucide="code-xml"></i>Code</button>
+      <button><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M18 28C15 24 8 23 3 22V7C10 7 15 10 18 13C21 10 26 7 33 7V22Q23 23 18 28ZM18 13V28M6 4Q13 4 18 10Q23 4 30 4M7 11Q12 12 15 15M7 15Q12 16 15 19M21 15Q24 12 29 11M21 19Q24 16 29 15"/></svg>Study plan</button>
+      <button><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M5 5H31M5 9H26M5 13H31M5 17H21M5 21H17M5 25H13M22 20L29 27M29 20V27H22"/></svg>Summarize</button>
+      <button><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M3 10L18 3L33 10L18 17ZM3 14L18 21L33 14M3 18L18 25L33 18M3 22L18 29L33 22"/></svg>Quiz me</button>
+      <button><svg viewBox="0 0 36 32" aria-hidden="true"><g transform="translate(18 16)"><ellipse rx="14" ry="5.6"/><ellipse rx="14" ry="5.6" transform="rotate(45)"/><ellipse rx="14" ry="5.6" transform="rotate(90)"/><ellipse rx="14" ry="5.6" transform="rotate(135)"/></g></svg>Brainstorm</button>
+      <button><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M10 8L2 16L10 24M14 9L7 16L14 23M26 8L34 16L26 24M22 9L29 16L22 23M21 4L15 28"/></svg>Code</button>
     </div>
     <div id="deskIdeas" aria-label="Campus questions">
       <button><i data-lucide="map-pin"></i><span>Collect a job<small>What should I bring?</small></span></button>

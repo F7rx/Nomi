@@ -33,7 +33,7 @@ async function buildIndex(){
 }
 export async function retrieve(text,topic){index??=buildIndex();return (await index)(text,topic)}
 // Only public model IDs cross the HTTP boundary. Directory names stay server-side.
-const speechPaths=new Map([['base.en','speech'],['tiny.en','speech-tiny']])
+const speechPaths=new Map([['base.en','speech'],['tiny.en','speech-tiny'],['base','speech-multi'],['small','speech-small'],['turbo','speech-turbo']])
 const recognizers=new Map()
 export function speechModels(){
   const files=['config.json','tokenizer.json','tokenizer_config.json','generation_config.json',
@@ -43,18 +43,19 @@ export function speechModels(){
     return statSync(path,{throwIfNoEntry:false})?.size>=(file.endsWith('.onnx')?1000000:2)
   }))
 }
-export async function transcribe(pcm,model='base.en'){
+export async function transcribe(pcm,model='base.en',language=''){
   if(!speechPaths.has(model))throw Error('Unknown speech model')
   if(!pcm?.byteLength||pcm.byteLength%2||pcm.byteLength>1000000)throw Error('Expected 16 kHz mono PCM16')
   if(!recognizers.has(model)){
     if(!speechModels().includes(model))throw Error('Speech model is not installed')
-    const load=pipeline('automatic-speech-recognition',speechPaths.get(model),options)
+    const load=pipeline('automatic-speech-recognition',speechPaths.get(model),model==='turbo'?{...options,session_options:{intraOpNumThreads:6}}:options)
       .catch(error=>{recognizers.delete(model);throw error})
     recognizers.set(model,load)
   }
   const data=pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.byteLength)
   const samples=Float32Array.from(new Int16Array(data),v=>v/32768)
-  const result=await (await recognizers.get(model))(samples,{max_new_tokens:160})
+  const multilingual=['base','small','turbo'].includes(model)?{task:'transcribe',...(language?{language}:{})}:{}
+  const result=await (await recognizers.get(model))(samples,{max_new_tokens:160,...multilingual})
   return result.text.trim()
 }
 export function clean(text){
@@ -70,11 +71,16 @@ export function readClip(text){
   if(wav.length>1000&&wav.toString('ascii',0,4)==='RIFF')return wav
  }catch(e){if(e.code!=='ENOENT')throw e}
 }
+// Share initialization with the first request. A failed preload remains retryable.
+export function warmVoice(){
+  speaker??=KokoroTTS.from_pretrained('kokoro',{device:'cpu',dtype:'q8'})
+    .catch(error=>{speaker=undefined;throw error})
+  return speaker
+}
 export async function speak(text,voice='af_heart',rate=1){
  const clip=voice==='af_heart'&&rate===1&&readClip(text)
  if(clip)return clip
-  speaker??=KokoroTTS.from_pretrained('kokoro',{device:'cpu',dtype:'q8'})
-  return Buffer.from((await (await speaker).generate(clean(text).replace(/\bNomi\b/gi,'Noh-mee'),{voice,speed:rate===1?1.04:rate})).toWav())
+  return Buffer.from((await (await warmVoice()).generate(clean(text).replace(/\bNomi\b/gi,'Noh-mee'),{voice,speed:rate===1?1.04:rate})).toWav())
 }
 export async function prepare(){
   await retrieve('collection')

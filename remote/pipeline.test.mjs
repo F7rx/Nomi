@@ -87,3 +87,39 @@ test('download contains the rating sheet as JSON with no user content',async()=>
    else delete globalThis.document
  }
 })
+
+test('A rehearsal survives a refresh using only fixed IDs and valid ratings',async()=>{
+  const {readRatings,saveRatings,nextScenario}=await import('../public/pipeline.js')
+  const data=new Map()
+  const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  const map=new Map([['quote','retry'],['pickup','pass'],['order','my notes'],['unrelated','pass']])
+  assert.equal(saveRatings(storage,'present',map),true)
+  assert.deepEqual(JSON.parse(data.get('present')),{quote:'retry',pickup:'pass'})
+  assert.equal(readRatings(storage,'ordinary').size,0)
+  const restored=readRatings(storage,'present')
+  assert.equal(restored.size,2)
+  assert.equal(nextScenario(restored).id,'order')
+  restored.clear()
+  saveRatings(storage,'present',restored)
+  assert.equal(data.has('present'),false)
+})
+test('Bad or blocked storage leaves rehearsal usable without adding data to the report',async()=>{
+  const {readRatings,saveRatings}=await import('../public/pipeline.js')
+  assert.equal(readRatings({getItem:()=>'{malformed'},'checks').size,0)
+  assert.equal(readRatings({getItem:()=>'{"voice":"pass","secret":"pass","scope":"private"}'},'checks').size,1)
+  assert.equal(saveRatings(null,'checks',new Map([['voice','pass']])),false)
+  assert.equal(readRatings(undefined,'checks').size,0)
+})
+test('Each check has a prompt and retry priority follows untested checks',async()=>{
+  const {nextScenario,questions}=await import('../public/pipeline.js')
+  const ratings=new Map()
+  for(const s of scenarios){
+    assert.equal(nextScenario(ratings),s)
+    assert.ok(questions(s).every(q=>q.trim()))
+    ratings.set(s.id,s.id==='voice'?'retry':'pass')
+  }
+  assert.equal(nextScenario(ratings).id,'voice')
+  ratings.set('voice','pass')
+  assert.equal(nextScenario(ratings),undefined)
+  assert.equal(questions(scenarios.at(-1)).length,2)
+})

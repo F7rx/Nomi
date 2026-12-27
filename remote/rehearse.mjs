@@ -1,7 +1,7 @@
 // A self-contained local bench. No account, model download, persistent DB or public listener.
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
-import {spawn,execFileSync} from 'node:child_process'
+import {spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -82,17 +82,13 @@ const options=settings()
 if(options.store)process.env.OLLAMA_MODELS=options.store
 const modelStore=fileURLToPath(new URL('../models/',import.meta.url))
 if(process.argv.includes('--cpu'))process.env.NOMI_CPU='1'
-if(interactive&&process.platform==='win32'&&!process.env.NOMI_CPU){
-  try{
-    const [free,used]=execFileSync('nvidia-smi',['--query-gpu=memory.free,utilization.gpu','--format=csv,noheader,nounits'],{windowsHide:true,timeout:3000,encoding:'utf8'}).split(',').map(Number)
-    if(free<6000||used>90)process.env.NOMI_CPU='1'
-  }catch{}
-}
+// Let Ollama size the offload against live VRAM, including partial GPU fits.
+// A single high-utilisation sample must not lock a whole session to CPU.
 if(process.env.NOMI_CPU==='1'){
   process.env.CUDA_VISIBLE_DEVICES='-1'
   console.log('Using the local model on CPU. For GPU acceleration, free the GPU and restart Nomi.')
 }
-const service=spawn('ollama',['serve'],{windowsHide:true,env:{...childEnvironment(process.env), ...(!process.env.OLLAMA_MODELS&&existsSync(join(modelStore,'manifests'))?{OLLAMA_MODELS:modelStore}:{}),OLLAMA_HOST:address,OLLAMA_NO_CLOUD:'1',OLLAMA_NOPRUNE:'1',OLLAMA_NUM_PARALLEL:'1',OLLAMA_KEEP_ALIVE:interactive?'30m':'2m'},stdio:['ignore','pipe','pipe']})
+const service=spawn('ollama',['serve'],{windowsHide:true,env:{...childEnvironment(process.env), ...(!process.env.OLLAMA_MODELS&&existsSync(join(modelStore,'manifests'))?{OLLAMA_MODELS:modelStore}:{}),OLLAMA_HOST:address,OLLAMA_NO_CLOUD:'1',OLLAMA_NOPRUNE:'1',OLLAMA_FLASH_ATTENTION:process.env.OLLAMA_FLASH_ATTENTION??'1',OLLAMA_NUM_PARALLEL:'1',OLLAMA_KEEP_ALIVE:interactive?'30m':'2m'},stdio:['ignore','pipe','pipe']})
 let spawnError
 service.on('error',err=>{spawnError=err})
 let logs=''
@@ -196,6 +192,7 @@ try{
       const proc=(await get(base+'/api/ps')).models.find(m=>m.name===model)
       assert.ok(proc&&proc.digest===selected.digest,'Ollama did not confirm the selected model')
       if(proc.size_vram>0)device=proc.size_vram>=proc.size?'GPU':'GPU + CPU'
+      app.send({type:'placement',model,device,gpuMiB:Math.round(proc.size_vram/1048576),loadedMiB:Math.round(proc.size/1048576)})
       console.log(JSON.stringify({answer,firstMs:Math.round(first-start),totalMs,tokensPerSecond:Math.round(done.eval_count*1e10/done.eval_duration)/10,loadedMiB:Math.round(proc?.size/1048576),gpuMiB:Math.round(proc?.size_vram/1048576)}))
     }
     app.send('ready')

@@ -65,10 +65,12 @@ test('the campus cloud prompt includes only guide excerpts, the question and saf
   assert.deepEqual(JSON.parse(packet.input),{question:'And in color?',previous:[{quote:{sides:60,ink:'mono'}}],passages:[{id:'printing1'}]})
 })
 test('the app routes a selected local model, protects config and requires explicit cloud consent',async t=>{
+  let forwarded
   const local=createServer(async(req,res)=>{
     let raw=''
     for await(const chunk of req)raw+=chunk
-    res.end(JSON.stringify({message:{content:JSON.parse(raw).model},done:true})+'\n')
+    forwarded=JSON.parse(raw)
+    res.end(JSON.stringify({message:{content:forwarded.model},done:true})+'\n')
   })
   local.listen(0,'127.0.0.1')
   await once(local,'listening')
@@ -87,6 +89,28 @@ test('the app routes a selected local model, protects config and requires explic
   for(const path of ['/.env','/providers.mjs','/campus/.runtime/export.json'])assert.equal((await fetch(base+path)).status,404)
   const post=(engine,extra={})=>fetch(base+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'trial',engine,messages:[body.messages[1]],...extra})})
   assert.equal((await (await post({model:'tiny'})).json()).message.content,'tiny')
+  const memory=async record=>{
+    const response=await fetch(base+'/record',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:'sample',record})})
+    assert.equal(response.status,200)
+  }
+  const saved={kind:'memory',id:'sample',text:'I prefer cobalt'}
+  await memory(saved)
+  async function prompt(extra={},mode='local'){
+    const response=await post({model:'tiny',mode},extra)
+    assert.equal(response.status,200)
+    await response.text()
+    return forwarded.messages[0].content
+  }
+  assert.match(await prompt(),/I prefer cobalt/)
+  assert.doesNotMatch(await prompt({temporary:true}),/cobalt/)
+  assert.doesNotMatch(await prompt({cloudConfirmed:true},'backup'),/cobalt/)
+  await memory({...saved,paused:true})
+  assert.doesNotMatch(await prompt(),/cobalt/)
+  await memory(null)
+  assert.doesNotMatch(await prompt(),/cobalt/)
+  assert.match(await prompt({replyLanguage:'ar-MA'}),/Moroccan Darija/)
+  assert.doesNotMatch(await prompt({replyLanguage:'arbitrary prompt'}),/arbitrary prompt/)
   assert.equal((await post({model:'unknown'})).status,400)
   for(const mode of ['gemini','backup']){
     assert.equal((await post({mode})).status,403)

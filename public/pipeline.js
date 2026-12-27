@@ -96,16 +96,122 @@ function fold(parent,title,symbol,key){
   return {details,mark,body:add(details,'div','','pipe-fold')}
 }
 
-function drawTests(panel,results,selected,draft){
+// Only allow fixed scenario names and explicit ratings to cross a refresh.
+export function readRatings(storage,key){
+  const results=new Map()
+  try{
+    const saved=JSON.parse(storage.getItem(key))
+    for(const {id} of scenarios){
+      const value=saved?.[id]
+      if(value==='pass'||value==='retry')results.set(id,value)
+    }
+  }catch{}
+  return results
+}
+export function saveRatings(storage,key,results){
+  try{
+    const safe=feedback(results).filter(row=>row.result!=='untested')
+    if(safe.length)storage.setItem(key,JSON.stringify(Object.fromEntries(safe.map(row=>[row.id,row.result]))))
+    else storage.removeItem(key)
+    return true
+  }catch{return false}
+}
+
+export const nextScenario=results=>scenarios.find(s=>!results.has(s.id))??scenarios.find(s=>results.get(s.id)==='retry')
+
+const cues={
+  pickup:['Check the Collection guide for a student card, order number and counter two.'],
+  quote:['Expect 20 MAD for 40 sides.','Expect 27 MAD with the same ink and a 10% discount.','Expect 108 MAD for 60 colour sides.'],
+  order:['Order 1042 is ready. Look for the QR code.','Order 1043 is still printing. No QR code should appear.'],
+  handoff:['Try this aloud. Look for a supervisor referral with no refund issued.'],
+  scope:['The guides do not cover delivery. Nomi should say so and refer you to the desk.'],
+  voice:['Use voice chat, pause, check the transcript and interrupt the spoken answer.'],
+  memory:['Check the model and 20 MAD quote in Live trace. Start a new chat for the next question.','Check that Nomi gives no new quote and does not reuse the previous ink or price.']
+}
+export function questions(s){
+  if(s.id==='voice')return scenarios[0].prompts
+  if(s.id==='memory')return scenarios[1].prompts.slice(0,2)
+  return s.prompts
+}
+
+function createGuide({results,selected,icons,save,open,reset,prompt,canGuide}){
+  const bar=document.createElement('section')
+  bar.id='guidedRun'
+  bar.hidden=true
+  bar.setAttribute('aria-label','Guided rehearsal')
+  document.querySelector('#log').before(bar)
+  function hide(){bar.hidden=true;bar.replaceChildren()}
+  function show(s,index=0){
+    selected.id=s.id
+    bar.hidden=false
+    bar.replaceChildren()
+    const lines=questions(s),last=index===lines.length-1
+    const head=add(bar,'div','','guide-head')
+    const number=scenarios.indexOf(s)+1
+    const title=add(head,'strong','Check '+number+' of '+scenarios.length+' · '+s.title)
+    title.tabIndex=-1
+    if(lines.length>1)add(head,'small',(index+1)+' / '+lines.length)
+    const exit=button(head,'',hide,'x')
+    exit.title='Close guided rehearsal'
+    exit.setAttribute('aria-label',exit.title)
+    const body=add(bar,'div','','guide-body')
+    body.setAttribute('aria-live','polite')
+    add(body,'p',lines[index])
+    add(body,'small',cues[s.id][index])
+    const actions=add(bar,'div','','guide-actions')
+    if(s.id!=='voice')button(actions,'Use text',()=>prompt(lines[index]),'pencil')
+    if(!last){
+      const fresh=s.id==='memory'
+      const next=button(actions,fresh?'New chat':'Next prompt',()=>{
+        if(!canGuide())return
+        if(fresh)reset(()=>show(s,index+1))
+        else show(s,index+1)
+      },fresh?'square-pen':'arrow-right')
+      next.className='guide-primary'
+    }else{
+      const pass=button(actions,'Pass',()=>{
+        if(!canGuide())return
+        results.set(s.id,'pass')
+        save()
+        const next=scenarios.find(item=>!results.has(item.id))
+        if(next)show(next)
+        else{hide();open('tests',true)}
+      },'check')
+      pass.className='guide-primary'
+    }
+    button(actions,'Retry',()=>{
+      if(!canGuide())return
+      results.set(s.id,'retry')
+      save()
+      show(s,0)
+    },'rotate-ccw')
+    button(actions,'Results',()=>open('tests',true),'list-checks')
+    if(results.has(s.id))add(head,'small',results.get(s.id)==='retry'?'Retry':'Passed')
+    icons(bar)
+    title.focus({preventScroll:true})
+  }
+  return {show,hide}
+}
+
+function drawTests(panel,results,selected,draft,startGuide,saveChanges,storageAvailable){
+
   const head=add(panel,'div','','pipe-progress')
   const title=add(head,'strong')
   title.setAttribute('role','status')
   const track=add(head,'div')
   track.setAttribute('aria-hidden','true')
-  add(panel,'p','Ask aloud or select a sample to edit before sending. Use fictional information only.')
+  add(panel,'p','Follow one check at a time in chat, or choose a question below. Use fictional information only.')
+  const start=button(panel,'',()=>startGuide(nextScenario(results)||scenarios[0]),'route')
+  const startLabel=add(start,'span')
+  start.className='guide-start'
   const list=add(panel,'div','','pipe-list')
   const actions=add(panel,'div','','pipe-export')
-  const save=button(actions,'Export results',()=>download(results),'download')
+  const save=button(actions,'Export results',()=>{
+    try{
+      download(results)
+      note.textContent='Look for nomi-campus-checks.json in Downloads. If the file is missing, use Copy report.'
+    }catch{note.textContent='Download unavailable. Use Copy report instead.'}
+  },'download')
   save.title='Download the checklist as JSON'
   const copy=button(actions,'Copy report',async()=>{
     const text=feedback(results).map(({title,result})=>title+' — '+result).join('\n')
@@ -120,22 +226,41 @@ function drawTests(panel,results,selected,draft){
       note.textContent='Select the report and copy it with Ctrl+C.'
     }
   },'copy')
-  const note=add(actions,'small','Ratings stay in this tab. The file includes only check names and ratings.')
+  const clear=button(actions,'Reset',()=>{
+    if(!clear.dataset.confirm){
+      clear.dataset.confirm='yes'
+      clear.textContent='Clear ratings?'
+      note.textContent='Click again to clear your seven ratings. Your chat stays open.'
+      return
+    }
+    results.clear()
+    selected.id=scenarios[0].id
+    list.querySelector('details').open=true
+    reflect(true)
+    panel.scrollTop=0
+  })
+  const note=add(actions,'small')
   note.setAttribute('role','status')
   const report=add(actions,'textarea')
   report.setAttribute('aria-label','Feedback report')
   report.readOnly=report.hidden=true
   const refresh=[]
-  function reflect(){
+  function reflect(changed=false){
+    if(changed)storageAvailable=saveChanges()
+    clear.textContent='Reset'
+    delete clear.dataset.confirm
+    const next=nextScenario(results)
+    startLabel.textContent=next?(results.size?'Continue':'Start')+' · '+next.title:'Review pickup policy'
     const passed=[...results.values()].filter(v=>v==='pass').length
     const retry=results.size-passed
     title.textContent=passed+' of '+scenarios.length+' passed'+(retry?' · '+retry+' to retry':'')
-    save.disabled=copy.disabled=!results.size
+    clear.disabled=save.disabled=copy.disabled=!results.size
     report.hidden=true
-    note.textContent='Ratings stay in this tab. The file includes only check names and ratings.'
+    note.textContent=storageAvailable?'Ratings stay in this tab. Export before closing it. No recordings or transcripts are included.':'Tab storage unavailable. Export before refreshing.'
     for(const update of refresh)update()
   }
-  for(const {id,title,icon:symbol,prompts,check} of scenarios){
+  for(const scenario of scenarios){
+    const {id,title,icon:symbol,prompts,check}=scenario
     const {details,mark,body}=fold(list,title,symbol,id)
     const segment=add(track,'i')
     details.name='campus-checks'
@@ -155,10 +280,12 @@ function drawTests(panel,results,selected,draft){
       const b=button(rate,value==='pass'?'Pass':'Retry',()=>{
         if(results.get(id)===value)results.delete(id)
         else results.set(id,value)
-        reflect()
+        reflect(true)
       },value==='pass'?'check':'rotate-ccw')
       refresh.push(()=>b.setAttribute('aria-pressed',String(results.get(id)===value)))
     }
+    const practice=button(rate,'Practice',()=>startGuide(scenario),'route')
+    practice.setAttribute('aria-label','Practice '+title)
     refresh.push(()=>{
       const value=results.get(id)
       segment.dataset.result=value||''
@@ -166,6 +293,7 @@ function drawTests(panel,results,selected,draft){
     })
   }
   reflect()
+  return actions
 }
 
 function drawTrace(panel,turn){
@@ -284,9 +412,19 @@ function workflow(root,prepare,fresh){
   check()
 }
 
-export function createPipeline({prompt,reset,icons,modal,prepare}){
+export function createPipeline({prompt,reset,icons,modal,prepare,canGuide}){
   const dialog=document.querySelector('dialog')
-  const results=new Map(),selected={id:scenarios[0].id}
+  let storage
+  try{storage=window.sessionStorage}catch{}
+  const key='nomi.checks.v1.'+location.pathname
+  const results=readRatings(storage,key)
+  const selected={id:(nextScenario(results)||scenarios[0]).id}
+  let storageAvailable=!!storage
+  const save=()=>{
+    storageAvailable=saveRatings(storage,key,results)
+    return storageAvailable
+  }
+  const guide=createGuide({results,selected,icons,save,open,reset,prompt,canGuide})
   let turn={},root,trace,tab
   function close(){if(root?.isConnected&&dialog.open)dialog.close()}
   function update(next={}){
@@ -305,7 +443,7 @@ export function createPipeline({prompt,reset,icons,modal,prepare}){
     trace.scrollTop=scroll
     icons(trace)
   }
-  function open(view){
+  function open(view,showResults=false){
     modal('Campus desk')
     root=add(dialog,'div','','pipe-desk')
     const tabs=add(root,'div','','pipe-tabs')
@@ -341,10 +479,14 @@ export function createPipeline({prompt,reset,icons,modal,prepare}){
       tabs.querySelector('[aria-selected=true]').focus()
     }
     select(['tests','trace'].includes(view)?view:turn.service||turn.pending||turn.error||turn.stats?'trace':'tests')
-    drawTests(tests,results,selected,text=>{close();prompt(text)})
+    const actions=drawTests(tests,results,selected,text=>{close();guide.hide();prompt(text)},s=>{
+      close()
+      if(canGuide())guide.show(s)
+    },()=>{guide.hide();return save()},storageAvailable)
+    if(showResults)requestAnimationFrame(()=>actions.scrollIntoView({block:'nearest'}))
     workflow(root,prepare,()=>{close();reset()})
     update(turn)
     icons(root)
   }
-  return {open,close,update}
+  return {open,close,update,hideGuide:guide.hide}
 }

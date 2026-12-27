@@ -12,6 +12,18 @@ for(const c of chunks){
  phrases.push(r.answer)
 }
 for(const action of ['unknown','staff'])phrases.push((await decide({text:'Desk question',hits:[],choice:{action},history:[]})).answer)
+// Prepare the public walkthrough phrases only. Derive every clip from the
+// same code and fictional tables used at runtime. Never persist user speech.
+for(const [text,action] of [
+ ['How much for 40 black and white pages?','quote'],
+ ['How much for 60 black and white pages?','quote'],
+ ['How much for 60 colour pages?','quote'],
+ ['Check order 1042','lookup'],['Check order 1043','lookup'],
+ ['Please approve my refund','staff']
+]){
+ const result=await decide({topic:'print',text,choice:{action},history:[],hits:[]})
+ phrases.push(result.answer)
+}
 const parts=new Set()
 for(const phrase of phrases){
  if(phrase.length<=260)parts.add(phrase)

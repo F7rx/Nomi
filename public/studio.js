@@ -69,7 +69,8 @@ export function studio({config,prefs,voiceDesk,availableVoices,playbackLanguage,
     if(choices.length){
       const chosen=choices.find(v=>v.name===prefs.voiceName)||choices[0]
       select(audio,'Speaking voice',choices.map(v=>[v.name,v.name]),chosen.name,v=>{prefs.voiceName=v})
-      button(audio,'Test speaker',()=>preview('Hello, I’m Nomi. How can I help with your print job today?'),'volume-2')
+      const sample=lang==='fr-FR'?'Bonjour, je suis Nomi. Comment puis-je vous aider ?':lang==='ar-MA'?'سلام، كيفاش نقدر نعاونك؟':lang==='ar'?'مرحبًا، كيف يمكنني مساعدتك؟':'Hello, I am Nomi. How can I help you today?'
+      button(audio,'Test speaker',()=>preview(sample),'volume-2')
     }else el('small','No voice installed for this language. Choose a different language under Voice preferences.',audio)
     toggle(audio,'Read replies aloud',readAloud.get(),readAloud.set)
     const extras=el('details','',panel)

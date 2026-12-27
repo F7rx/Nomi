@@ -126,11 +126,25 @@ export function workspace({embeddings,api,el,dialog,modal,button,option,notice,r
   function edit(record,back=()=>browse(record.kind)){
     const k=record.kind
     modal(record.id?'Edit entry':'Add to '+names[k])
-    const text=field(k==='card'?'Question':'Text',record.text)
+    const text=field(k==='card'?'Question':k==='memory'?'What should Nomi remember?':'Text',record.text)
+    if(k==='memory'){
+      text.placeholder='I prefer short answers with a practical example.'
+      if(!record.id&&!record.text){
+        const presets=el('div','',dialog)
+        presets.className='memory-presets'
+        for(const [label,value] of [['Name','Call me '],['Study goal','I am studying '],['Short answers','Keep replies short unless I ask for detail.'],['Examples','Explain new ideas with a practical example.']]){
+          button(presets,label,()=>{
+            if(text.value.trim()&&text.value!==text.dataset.preset)return text.focus()
+            text.value=text.dataset.preset=value
+            text.focus()
+          })
+        }
+      }
+    }
     const answer=k==='card'?field('Answer',record.answer,'textarea'):null
     const due=k==='task'?field('Due date and time (optional)',record.when,'datetime-local'):null
     if(k==='task')el('small','Reminders appear while Nomi is open.',dialog)
-    if(k==='memory'||k==='instructions')el('small','Included in future local model requests except temporary chats.',dialog)
+    if(k==='memory'||k==='instructions')el('small','Saved on this PC for normal local chats. Excluded from temporary chats, campus requests and cloud modes.',dialog)
     text.focus()
     const save=button(dialog,'Save',async()=>{
       if(!text.value.trim())return text.focus()
@@ -155,6 +169,10 @@ export function workspace({embeddings,api,el,dialog,modal,button,option,notice,r
       option('Search passages',()=>search(),'search')
       el('small','PDF, DOCX, PPTX, TXT, CSV and Markdown. Extracted text stays in SQLite.',dialog)
     }else option('Add entry',()=>edit({kind:k}),'plus')
+    if(k==='memory'){
+      const active=list(k).filter(r=>!r.paused).length
+      el('small',active+' active · Only preferences you save here are added to future local chats. Pausing or removing a preference leaves existing chat messages unchanged.',dialog)
+    }
     if(k==='card'){
       const cards=list(k), due=cards.filter(c=>!c.due||c.due<=Date.now()).sort((a,b)=>(a.streak||0)-(b.streak||0))
       const sum=key=>cards.reduce((a,c)=>a+(c[key]||0),0)
@@ -168,6 +186,10 @@ export function workspace({embeddings,api,el,dialog,modal,button,option,notice,r
       if(r.when)el('small',new Date(r.when).toLocaleString(),row)
       if(r.due)el('small','Next review · '+new Date(r.due).toLocaleString(),row)
       const actions=el('div','',row)
+      if(k==='memory'){
+        if(r.paused)el('small','Paused',row)
+        button(actions,r.paused?'Resume':'Pause',async()=>{await put({...r,paused:!r.paused});browse(k)})
+      }
       if(k==='task')button(actions,r.done?'Reopen':'Complete',async()=>{await put({...r,done:!r.done});browse(k)})
       if(k==='document')button(actions,'Open',()=>search(r))
       else button(actions,'Edit',()=>edit(r))
@@ -289,5 +311,5 @@ export function workspace({embeddings,api,el,dialog,modal,button,option,notice,r
   }
   setInterval(tick,1000)
   refresh().then(tick)
-  return {home,edit,briefing,focus:timer.focus,library:()=>browse('document'),setEvents:value=>{events=value}}
+  return {home,edit,briefing,memory:async()=>{await refresh();browse('memory')},focus:timer.focus,library:()=>browse('document'),setEvents:value=>{events=value}}
 }
