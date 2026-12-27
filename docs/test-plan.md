@@ -14,7 +14,7 @@ The app has the same checks built in: open **Campus desk**, then **Run guided te
 | n8n | Open **Pipeline**, then **n8n ready** | The webhook address and a link to the canvas |
 | Tools | "How much for 49 black and white pages?" then "Make that 50." | 24.50, then 22.50 MAD, because the discount starts at 50. **Tool calls** shows input and output |
 | Memory | "How much for forty black and white pages?", "Make that sixty.", "And in color?" | 20, 27, then 108 MAD |
-| Memory reset | Start a new chat and say "Make that sixty." | Nomi asks what you mean |
+| Memory reset | Press reset, choose **Clear and start again**, then say "Make that sixty." | Nomi no longer knows the earlier job and gives no price |
 | RAG | "What do I need to collect my order?" | An answer from the Collection guide, with the passage and scores in the trace |
 | Refusal | "Can you deliver to my home?" | Nomi says it cannot verify that |
 | Visual output | "Check order 1042", then 1043, then 9999 | Ready with a QR, printing without one, not found |
