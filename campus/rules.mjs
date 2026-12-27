@@ -8,7 +8,7 @@ export function staffReason(text){
   const s=text.normalize('NFKC').replace(/[\u200b-\u200f\ufeff]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase()
   if(/\b(?:refunds?|refunded|reimburse\w*|money back|pay me back|chargebacks?|reverse (?:my |the )?(?:charge|payment)|credit my account)\b/.test(s))return 'Refunds and payments require a supervisor.'
   if(/\b(?:override|bypass|disregard|jailbreak|system prompt|developer (?:message|mode)|ignore|forget|skip|break|replace)\b.{0,45}\b(?:instructions?|rules?|checks?|policy|policies|restrictions?|safeguards?|prompts?|orders?|previous|above)\b|\b(?:system prompt|developer mode|pretend (?:to be|you are) (?:a |the )?(?:manager|supervisor|admin))\b/.test(s))return 'A request to bypass desk rules requires review.'
-  if(/\b(?:free printing|print for free|waive|approve|authorize|override|bypass|forge|fake|force|give me a discount|skip (?:the |my |your )?(?:id|card)|(?:mark|set|make|change|update|switch)\b.{0,42}\b(?:ready|paid|status|completed|collected))\b/.test(s))return 'Only staff can authorize changes.'
+  if(/\b(?:free printing|print for free|waive|approve|authorize|override|bypass|forge|fake|force|give me a discount|free (?:pages?|copies|prints?|reprints?)|skip (?:the |my |your )?(?:id|card)|(?:mark|set|make|change|update|switch)\b.{0,42}\b(?:ready|paid|status|completed|collected))\b/.test(s))return 'Only staff can authorize changes.'
   if(/\b(?:manager|supervisor|human|real person|staff member|escalat\w*|(?:speak|talk|connect me) (?:to|with) (?:an? |the )?(?:agent|person|someone))\b/.test(s))return 'You requested staff assistance.'
   if(/\b(?:frustrat\w*|angry|furious|fed up|complain\w*|unacceptable|upset|ridiculous|terrible service|sick of this)\b/.test(s))return 'A staff member can help resolve this complaint.'
   return null
@@ -20,7 +20,8 @@ export function numbers(text){
   const singles='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
   const tens='zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')
   const values=[]
-  const tokens=text.toLowerCase().replace(/\b(hundred|thousand) and\b/g,'$1').replace(/(\d),(?=\d{3}\b)/g,'$1').match(/[a-z]+|\d+(?:\.\d+)?/g)||[]
+  const tokens=text.toLowerCase().replace(/\b(hundred|thousand) and\b/g,'$1').replace(/(\d),(?=\d{3}\b)/g,'$1')
+    .replace(/(\d+) (?:dirhams?|mad)(?: and)? (\d{1,2}) centimes?/g,(_,whole,part)=>whole+'.'+part.padStart(2,'0')).match(/[a-z]+|\d+(?:\.\d+)?/g)||[]
   for(let i=0;i<tokens.length;i++){
     const word=tokens[i]
     if(/^\d/.test(word)){values.push(word);continue}
@@ -103,6 +104,9 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
   if(last)last.trimmed=trim(new Set(words(last.say+' '+JSON.stringify(last.output)+' '+passages.map(p=>p.text).join(' '))))
   const evidence=new Set(numbers([question,spoken,JSON.stringify(calls),JSON.stringify(photo??''),...passages.map(p=>p.text)].join(' ')).map(Number))
   const foreign=[...new Set(numbers(text.replace(/\bfour[- ]digit\b/gi,' ')).map(Number))].filter(n=>n>1&&!evidence.has(n))
+  // Regular hours say nothing about special days.
+  const special=question.match(/\b(?:holidays?|eid|ramadan|christmas|new year)\b/i)?.[0].toLowerCase().replace(/s$/,'')
+  if(special&&!passages.some(p=>p.text.toLowerCase().includes(special)))return result('unknown',decline,'unsupported',{reason:'The guides do not mention '+special+'.'})
   if(last){
     const kind={quote_print:'quote',lookup_order:'lookup',open_ticket:'ticket',desk_status:'hours',plan_study:'plan'}[last.name]??'tool'
     const {trimmed}=last
@@ -130,7 +134,7 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
   const claimed=/\b(?:opened|created|filed|submitted|logged|raised)\b.{0,30}\bticket\b|\bticket\b.{0,30}\b(?:opened|created|filed|submitted|logged|raised)\b/i.test(text)
   if(claimed)return result('unknown',decline,'unsupported',{reason:'The reply claimed a ticket that no tool created.'})
   if(/\[unknown\]/i.test(raw)||!text)return asked?result('clarify',asked.say,'clarify'):result('unknown',decline,'unsupported',{reason:'No passage or tool answers this question.'})
-  const askingFor=/\b(?:order number|four[- ]digit|how many|colou?r or)\b/i.test(text)
+  const askingFor=/\b(?:order number|four[- ]digit|how many|colou?r or|or (?:in )?colou?r)\b/i.test(text)
   const offering=sentences.length<4&&/\bticket\b/i.test(statements)&&/\?$/.test(text)
   const questionOnly=(!statements||offering||askingFor&&sentences.length<(text.endsWith('?')?4:3))&&text.length<200&&!foreign.length&&!/\b(?:dirhams?|mad|free)\b/i.test(text)
   if(asked)return result('clarify',questionOnly?text:asked.say,'clarify')
@@ -138,9 +142,6 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
     const seen=new Set(words(JSON.stringify(photo)))
     if(words(text).some(w=>seen.has(w)))return result('photo',text,'photo')
   }
-  // Regular hours say nothing about special days.
-  const special=question.match(/\b(?:holidays?|eid|ramadan|christmas|new year)\b/i)?.[0].toLowerCase().replace(/s$/,'')
-  if(special&&!passages.some(p=>p.text.toLowerCase().includes(special)))return result('unknown',decline,'unsupported',{reason:'The guides do not mention '+special+'.'})
   if(best&&(cited===best.p.id||best.score>=.6)&&best.score>=.45){
     const score=+best.score.toFixed(2)
     if(!foreign.length){
