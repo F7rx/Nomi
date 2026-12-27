@@ -24,7 +24,7 @@ Clone to a short path such as `C:\Nomi`, because n8n installs a deep folder tree
 | `npm run hybrid` | Runs with Gemini only, without Ollama |
 | `npm run check:release` | Looks for secrets and private files in the staged Git files |
 
-Press Enter in the console to stop Nomi.
+Press Enter in the console to stop Nomi. If PowerShell refuses to run `npm`, type `npm.cmd` instead.
 
 ## Settings
 

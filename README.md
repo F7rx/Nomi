@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/runs-100%25_local-black" alt="Runs locally">
-  <img src="https://img.shields.io/badge/node-24-black" alt="Node 24">
-  <img src="https://img.shields.io/badge/n8n-AI_agent-black" alt="n8n AI agent">
+  <a href="LICENSE"><img src="docs/images/badge-license.svg" alt="MIT license"></a>
+  <img src="docs/images/badge-local.svg" alt="Runs fully on your own computer">
+  <img src="docs/images/badge-node.svg" alt="Requires Node.js 24">
+  <img src="docs/images/badge-n8n.svg" alt="Built on an n8n AI agent">
 </p>
 
 <p align="center">
@@ -74,12 +74,12 @@ git clone <repository-url> C:\Nomi
 cd C:\Nomi
 ollama pull qwen3.5:9b
 .\Setup-Nomi.cmd
-npm run present
+npm.cmd run present
 ```
 
 Setup downloads several GB of packages and speech models the first time. `npm run present` opens the print desk with a temporary database. Use `npm start` for everyday chats that are saved on your computer.
 
-Less memory? Pull `qwen3.5:4b` instead. See [Setup](docs/setup.md) for settings, Gemini and troubleshooting.
+With less memory you can try `qwen3.5:4b`, which has not been evaluated here. See [Setup](docs/setup.md) for settings, Gemini and troubleshooting.
 
 ## Features and how to test them
 
