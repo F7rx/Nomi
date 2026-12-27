@@ -52,7 +52,7 @@ The check is ordinary code, not a second model. It rejects:
 - a claim that a ticket was opened when no tool opened one
 - a policy answer that shares too little wording with its passage
 
-A failed tool answer is replaced by the tool's own sentence. A failed policy answer is replaced by the passage, or by a referral to staff. The rejected draft stays visible under **Pipeline → Live trace**.
+A failed tool answer is replaced by the tool's own sentence. A failed policy answer is replaced by the passage, or by a referral to staff. An accepted one names its guide aloud, and code adds the name if the model left it out. The rejected draft stays visible under **Pipeline → Live trace**.
 
 **What it cannot catch.** A reply that reuses a passage's words but reverses their meaning can pass. Rare phrasings can be declined even though the guide covers them.
 

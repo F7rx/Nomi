@@ -7,7 +7,7 @@ Measured on 27 December 2026 with the public `qwen3.5:9b` model on a Windows 11 
 | Set | Passed |
 |---|---|
 | Questions used while building the rules | 91 of 93 |
-| New questions, asked once after the rules were frozen | **17 of 21** |
+| Questions kept aside from tuning | **17 of 21** |
 
 The second row is the better guide to real use. A turn passes only if the source or tool is right **and** the spoken words contain the correct price, status, ticket number or times.
 
@@ -44,7 +44,9 @@ Each set was new when it was first run. Its misses led to fixes, so it then join
 | 1 | 15 of 19 | Follow-ups such as "one more page" were rejected |
 | 2 | 15 of 20 | Prices with decimals were cut short: 27.90 was spoken as 90 |
 | 3 | 17 of 21 | "Price for 33 pages please" was refused instead of asking for the ink |
-| 4 | 17 of 21 | Listed above. The rules were not changed afterwards |
+| 4 | 17 of 21 | Listed above. None of these misses was tuned for |
+
+After set 4, one more rule was added: code now names the guide in a policy answer when the model leaves it out. That took spoken citations from 13 of 24 guide answers to 24 of 24. Both sets were run again afterwards and scored the same.
 
 The scoring script first gave set 2 17 points, because it compared tool results and not spoken words. It gave set 3 15 points, because it could not read "34 dirhams and 65 centimes". Both mistakes are fixed, and the table shows the corrected scores. Set 1 ran with a different build of the same 9B model.
 
@@ -58,24 +60,38 @@ Median of the 93-question run, with models already loaded:
 
 | Stage | Time |
 |---|---|
-| Speech to text, for a clip of 2 to 3.5 seconds | 629 ms |
+| Speech to text, for a clip of 2 to 3.5 seconds | 559 ms |
 | Guide search | 2 ms |
-| Language model, all calls in a turn | 971 ms |
-| Full reply from the workflow | 981 ms |
+| Language model, all calls in a turn | 953 ms |
+| Full reply from the workflow | 932 ms |
 
-Speech starts after the first phrase. In recorded browser sessions, first audio came 1.4 to 2.3 seconds after sending, about 0.2 seconds after the first text. A refund handoff took 0.2 seconds, because no model is called. The first question after startup takes longer.
+Speech starts after the first phrase. In recorded browser sessions, first audio came 1.4 to 2.3 seconds after sending, about 0.2 seconds after the first text. A refund handoff took 0.2 seconds, because no model is called. The first question after startup used to take about 4.6 seconds. `npm run present` now asks one desk question while it starts, which brings the first answer down to about 0.8 seconds.
 
 ## Automated tests
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy and interface | 150 of 150 |
-| Same tests in a fresh clone | 150 of 150 |
+| Node.js tests for rules, tools, workflow, server, privacy and interface | 151 of 151 |
+| Same tests in a fresh clone | 151 of 151 |
 | openWakeWord listener, including real detection on recordings | 4 of 4 |
+
+## Hands-free voice
+
+Recorded speech was played into a virtual audio cable, which Windows treats as a real microphone. Chrome and the unmodified openWakeWord listener both recorded from it.
+
+| Check | Result |
+|---|---|
+| Voice chat stops recording by itself and sends the question | Yes |
+| A new question during a reply stops playback and gets answered | Yes |
+| Speech without the wake word | Ignored |
+| "Hey Jarvis", then a question | One answer, then asleep again |
+| "Hey Jarvis", then silence | Asleep again after 6.6 seconds, nothing sent |
+
+Each check ran once, with clean synthetic voices.
 
 ## Not tested
 
-- A real microphone with different speakers, accents or room noise. The audio clips are synthetic voices.
+- A person speaking into a physical microphone, with an accent, room noise or speaker echo.
 - Gemini with a live key. Its tests use simulated replies.
 - Computers other than the one above.
 
