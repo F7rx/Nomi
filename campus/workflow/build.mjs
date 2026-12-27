@@ -97,7 +97,7 @@ function tool(name,x,description,args,extra=''){
   node(name,'n8n-nodes-base.httpRequestTool',4.2,[x,640],{toolDescription:description,...call('/tools/'+name,'={{ JSON.stringify({ '+fields+extra+' }) }}',15000)})
   link(name,'Print desk agent',{type:'ai_tool'})
 }
-tool('quote_print',1520,'Price an A4 print job. Use it for every price question and every change to a previous quote.',{
+tool('quote_print',1520,'Give the cost of an A4 print job. Only for cost questions and changes to a previous quote, never for time or deadlines.',{
   sides:['Number of printed A4 sides the student asked for','number'],ink:['colour or mono. mono means black and white']})
 tool('lookup_order',1660,'Check the status of a print order by its four-digit number.',{order:['The four-digit order number, digits only']})
 tool('desk_status',1800,'Get the current date and time and whether the desk is open right now. Use it for questions about now or today.',{})

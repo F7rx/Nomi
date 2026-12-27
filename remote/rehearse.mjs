@@ -118,6 +118,10 @@ try{
   const selected=models.find(m=>m.name===name)
   if(!selected||selected.remote_host||selected.remote_model)throw Error('Missing local model in the local Ollama store. See README.md for the model import command.')
   model=name
+  // Use the chat model for photos when it can see, otherwise any installed model that can.
+  const sees=async m=>(await fetch(base+'/api/show',{method:'POST',body:JSON.stringify({model:m}),signal:AbortSignal.timeout(15000)}).then(r=>r.json()).catch(()=>null))?.capabilities?.includes('vision')
+  let vision=process.env.VISION_MODEL||''
+  for(const m of vision?[]:names)if(await sees(m)){vision=m;break}
   const config={key:hosting?process.env.NOMI_BRIDGE_KEY:randomBytes(32).toString('hex'),models:hosting?[model]:names}
   const desktop=await serve({...config,desktop:true,origin:base},hosting?3212:0)
   const laptop=await serve({...config,desktop:false,origin:desktop})
@@ -126,7 +130,7 @@ try{
   console.log('Local-only model',model,selected.size,'bytes. Gateway checks passed.')
   const uiPort=await availablePort(testing?13220:13219)
   const classic=!hosting&&(interactive||process.argv.includes('--check-only'))&&!process.argv.includes('--text-only')
-  app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_LOCAL_MODELS:JSON.stringify(config.models),NOMI_WARMING:'1',PORT:String(uiPort),OLLAMA_MODEL:model,OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
+  app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_LOCAL_MODELS:JSON.stringify(config.models),NOMI_WARMING:'1',PORT:String(uiPort),OLLAMA_MODEL:model,VISION_MODEL:vision,OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
   await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Could not start Nomi')})])
   const ui='http://127.0.0.1:'+uiPort
   assert.equal((await fetch(ui+'/')).status,200)

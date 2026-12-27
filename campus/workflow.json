@@ -255,7 +255,7 @@
         640
       ],
       "parameters": {
-        "toolDescription": "Price an A4 print job. Use it for every price question and every change to a previous quote.",
+        "toolDescription": "Give the cost of an A4 print job. Only for cost questions and changes to a previous quote, never for time or deadlines.",
         "method": "POST",
         "url": "http://127.0.0.1:13221/tools/quote_print",
         "sendBody": true,

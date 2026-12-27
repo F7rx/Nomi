@@ -1,16 +1,22 @@
 {
-  "name": "nomi-9b",
+  "name": "nomi",
+  "version": "1.0.0",
+  "description": "A local voice assistant for a campus print desk, built on n8n, Ollama and Whisper.",
+  "license": "MIT",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "test": "node --test remote/*.test.mjs campus/test/*.test.mjs",
     "start": "node remote/rehearse.mjs --open",
     "present": "node remote/rehearse.mjs --open --present",
     "hybrid": "node server.js --classic --hybrid",
-    "verify": "node remote/verify-student.mjs",
     "samples": "node tools/samples.mjs",
     "check:release": "node tools/check-release.mjs",
-    "workflow": "node campus/workflow/build.mjs"
+    "workflow": "node campus/workflow/build.mjs",
+    "evaluate": "node tools/evaluate.mjs"
   },
   "dependencies": {
     "@azure/msal-browser": "^4.30.0",

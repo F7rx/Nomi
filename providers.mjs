@@ -22,7 +22,7 @@ export function localModels(models){
 }
 export function chooseLocal(models,preferred){
   const names=localModels(models)
-  const name=preferred|| (names.includes('nomi-qwen3.5:9b')?'nomi-qwen3.5:9b':names[0])
+  const name=preferred||['qwen3.5:9b','nomi-qwen3.5:9b','qwen3.5:4b'].find(n=>names.includes(n))||names[0]
   if(!names.includes(name))throw Error('Local chat model unavailable. Pull an Ollama text model and check OLLAMA_MODEL in .env.')
   return {name,names:[name,...names.filter(n=>n!==name)]}
 }

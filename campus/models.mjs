@@ -23,7 +23,9 @@ for (const [local,repo,files] of [
  ['encoder','Xenova/all-MiniLM-L6-v2',['onnx/model_quantized.onnx']],
  ['speech','Xenova/whisper-base.en',whisper],
  ['speech-tiny','Xenova/whisper-tiny.en',whisper],
- ['kokoro','onnx-community/Kokoro-82M-v1.0-ONNX',['onnx/model_quantized.onnx']]
+ ['kokoro','onnx-community/Kokoro-82M-v1.0-ONNX',['onnx/model_quantized.onnx']],
+ // Small English voice for a fast first reply. --multilingual adds the others.
+ ...(multilingual?[]:[['piper','rhasspy/piper-voices',['.onnx','.onnx.json'].map(end=>'en/en_US/lessac/medium/en_US-lessac-medium'+end)]])
 ])for(const file of local==='piper'?files:common.concat(files)){
  if(multilingual&&!['speech-multi','speech-small','speech-turbo','piper'].includes(local))continue
  if(encoderOnly && local!=='encoder')continue

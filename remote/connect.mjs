@@ -55,7 +55,7 @@ if(import.meta.main){
     try{answer=await rl.question('Type YES to continue or press Enter to cancel: ')}finally{rl.close()}
     if(answer.trim().toUpperCase()==='YES'){
       process.env.NOMI_BRIDGE_KEY=pair(origin)
-      console.log('Copy nomi-pair.env privately to the extracted laptop folder next to Start Laptop.cmd. Never post this file.')
+      console.log('Copy nomi-pair.env privately to the extracted laptop folder of your Nomi copy, above extras. Never post this file.')
       const desktop=spawn(process.execPath,['remote/rehearse.mjs','--desktop','--share'],{stdio:'inherit'})
       const [code]=await once(desktop,'exit')
       process.exitCode=code??1
