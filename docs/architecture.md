@@ -58,7 +58,7 @@ A failed tool answer is replaced by the tool's own sentence. A failed policy ans
 
 ## Security and privacy
 
-- Every service listens on `127.0.0.1`. The gateway and server refuse requests that carry another site's `Origin` header.
+- Every service listens on `127.0.0.1`. The server, gateway and n8n webhook refuse requests from other web pages.
 - [Local-Only.cjs](../campus/Local-Only.cjs) stops the n8n process from opening connections to anything except its own ports.
 - No tool can pay, refund or change an order. Tricking the model has no such action to trigger.
 - Photos and audio stay on the computer and are never written to chat history. n8n keeps the inputs of its last 50 runs locally for up to 24 hours, including attached photos. Set `NOMI_N8N_HISTORY=0` to turn that off.

@@ -37,6 +37,10 @@ test('the guardrail node escalates before the agent and bounds its input',()=>{
   assert.match(reply.answer,/ticket is number 104/)
   assert.equal(reply.guardrail.modelCalled,false)
 })
+test('a web page cannot call the webhook',()=>{
+  assert.throws(()=>runCode('Guardrail',{headers:{origin:'http://evil.example'},body:{text:'hi'}}),/may not call/)
+  assert.equal(runCode('Guardrail',{headers:{},body:{text:'hi'}}).text,'hi')
+})
 test('n8n memory is reused only while the chat still matches it',()=>{
   const turn=n=>({question:'q'+n,reply:'r'+n}),chat='c'+Math.random()
   const first=session(chat,'print',[])

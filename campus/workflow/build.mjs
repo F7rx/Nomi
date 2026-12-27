@@ -48,6 +48,8 @@ node('Voice transcript','n8n-nodes-base.webhook',2,[0,300],{httpMethod:'POST',pa
 node('Guardrail','n8n-nodes-base.code',2,[220,300],{jsCode:`// Runs before any model call. Source: campus/rules.mjs
 ${embed(staffReason)}
 
+// Browsers add Origin when a web page calls this address. Nomi's server does not.
+if ($json.headers?.origin) throw new Error('Web pages may not call this webhook.');
 const body = $json.body ?? {};
 const text = String(body.text ?? '').replace(/\\s+/g, ' ').trim().slice(0, 400);
 const turns = list => (Array.isArray(list) ? list : []).slice(-4)
