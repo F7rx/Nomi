@@ -134,7 +134,8 @@ note('Note: check',[1780,240],480,110,6,'## 5 · Grounding check\nRejects number
 
 export const workflow={id:'NomiCampusDesk01',name:'Nomi | Campus print desk',nodes,connections,active:false,
   settings:{executionOrder:'v1',timezone:'Africa/Casablanca',saveExecutionProgress:false}}
-export const json=JSON.stringify(workflow,null,2)+'\n'
+// Embedded functions carry the line endings of their source file. Keep the export identical everywhere.
+export const json=JSON.stringify(workflow,(key,value)=>typeof value==='string'?value.replaceAll('\r\n','\n'):value,2)+'\n'
 if(import.meta.main){
   const path=new URL('../workflow.json',import.meta.url)
   if(process.argv.includes('--check')){
