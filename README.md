@@ -110,7 +110,17 @@ Less memory? Pull `qwen3.5:4b` instead. See [Setup](docs/setup.md) for settings,
 
 ## Results
 
-@@RESULTS@@
+Every question goes through the running system, and a turn passes only if the spoken words are right too.
+
+| Measured with `qwen3.5:9b` on a 12 GB GPU | |
+|---|---|
+| Questions used while building the rules | 91 of 93 |
+| New questions, asked once after the rules were frozen | **17 of 21** |
+| Automated tests | 150 of 150 |
+| Sending a question to hearing the answer start | 1.4 to 2.3 seconds, with models loaded |
+| Sending a refund request to hearing the handoff | 0.2 seconds |
+
+No spoken fact was wrong in the unseen set. Three of the four misses were refusals or needless questions, and one went to ordinary chat. [Evaluation](docs/evaluation.md) lists every miss, what earlier runs got wrong and what is still untested.
 
 ## Limits and risks
 

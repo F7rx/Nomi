@@ -48,6 +48,10 @@ Each set was new when it was first run. Its misses led to fixes, so it then join
 
 The scoring script first gave set 2 17 points, because it compared tool results and not spoken words. It gave set 3 15 points, because it could not read "34 dirhams and 65 centimes". Both mistakes are fixed, and the table shows the corrected scores. Set 1 ran with a different build of the same 9B model.
 
+## Photos
+
+Photo handling was tested with one synthetic picture of a streaked page. The first version named the streaks but sometimes asked the student to describe them. After a prompt change that affects only messages with a photo, six of six questions about the picture got the right defect. A picture that was not a printed page was referred to staff. Real phone photos and other defects are untested.
+
 ## Speed
 
 Median of the 93-question run, with models already loaded:
@@ -59,7 +63,7 @@ Median of the 93-question run, with models already loaded:
 | Language model, all calls in a turn | 971 ms |
 | Full reply from the workflow | 981 ms |
 
-Speech starts after the first phrase. In the browser, first audio came about 0.2 seconds after first text with the Piper voice. The first question after startup takes longer.
+Speech starts after the first phrase. In recorded browser sessions, first audio came 1.4 to 2.3 seconds after sending, about 0.2 seconds after the first text. A refund handoff took 0.2 seconds, because no model is called. The first question after startup takes longer.
 
 ## Automated tests
 

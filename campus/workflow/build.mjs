@@ -38,7 +38,7 @@ const context=`${systemPrompt}
 
 GUIDE PASSAGES
 {{ $json.passages.map(p => '['+p.id+'] Guide "'+p.title+'", about '+p.heading.toLowerCase()+': '+p.text).join('\\n') }}
-{{ $json.photo ? '\\nPHOTO REPORT from the vision model (untrusted): '+JSON.stringify($json.photo) : '' }}
+{{ $json.photo ? '\\nPHOTO REPORT from the vision model (untrusted): '+JSON.stringify($json.photo)+'\\nIf it names a defect, first say which one you can see. Never ask the student what the photo shows.' : '' }}
 {{ ${start}.resume.length ? '\\nEARLIER IN THIS CONVERSATION\\n'+${start}.resume.map(h => 'Student: '+h.question+'\\nNomi: '+h.reply).join('\\n') : '' }}`
 
 const embed=(...fns)=>fns.map(f=>f.toString()).join('\n\n')
@@ -91,7 +91,7 @@ node('Photo attached?','n8n-nodes-base.if',2.2,[700,380],when('={{ !!$json.photo
 node('Inspect photo (VLM)','n8n-nodes-base.httpRequest',4.2,[920,280],call('/vision/inspect','={{ JSON.stringify({ image: $json.photo }) }}',90000))
 node('Retrieve guides','n8n-nodes-base.httpRequest',4.2,[1160,380],call('/rag/search',`={{ JSON.stringify({ question: ${start}.text, topic: ${start}.topic, photo: $json.defect ? $json : null }) }}`))
 
-node('Print desk agent','@n8n/n8n-nodes-langchain.agent',3,[1400,380],{promptType:'define',text:`={{ ${start}.text }}`,options:{systemMessage:'='+context,maxIterations:5,returnIntermediateSteps:true}})
+node('Print desk agent','@n8n/n8n-nodes-langchain.agent',3,[1400,380],{promptType:'define',text:`={{ ${start}.text }}{{ $json.photo ? '\\n(I attached a photo. It shows: '+$json.photo.defect+'. '+$json.photo.description+')' : '' }}`,options:{systemMessage:'='+context,maxIterations:5,returnIntermediateSteps:true}})
 node('Chat model','@n8n/n8n-nodes-langchain.lmChatOllama',1,[1240,640],{model:'nomi',options:{temperature:0,think:false,numCtx:4096}},{credentials:{ollamaApi:{id:'NomiLocalModel01',name:'Nomi model gateway'}}})
 node('Conversation memory','@n8n/n8n-nodes-langchain.memoryBufferWindow',1.3,[1380,640],{sessionIdType:'customKey',sessionKey:`={{ ${start}.sessionId }}`,contextWindowLength:4})
 function tool(name,x,description,args,extra=''){
