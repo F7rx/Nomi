@@ -39,6 +39,7 @@ import { totalmem, freemem } from 'node:os'
 
 const port = Number(process.env.PORT || 3211)
 const providers=classic?settings():{}
+if(providers.history===false)process.env.NOMI_N8N_HISTORY='0'
 const hybrid=classic&&process.argv.includes('--hybrid')
 const cloud=!!(classic&&providers.key&&providers.gemini)
 if(hybrid&&!cloud)throw Error('Set GEMINI_API_KEY and a valid GEMINI_MODEL in .env first.')
@@ -58,7 +59,7 @@ db.exec('CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, mess
 db.exec('CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL)')
 const records=()=>db.prepare('SELECT body FROM records').all().map(r=>JSON.parse(r.body))
 const ollama='http://127.0.0.1:'+Number(process.env.OLLAMA_PORT||11434)+'/api/'
-const vision=process.env.VISION_MODEL||(classic?null:model)
+const vision=providers.vision||(classic?null:process.env.VISION_MODEL||model)
 const embed=process.env.EMBED_MODEL||'nomic-embed-text'
 const assets = {
   '/ack-af_heart.wav':'public/ack-af_heart.wav','/ack-af_bella.wav':'public/ack-af_bella.wav','/ack-am_michael.wav':'public/ack-am_michael.wav',

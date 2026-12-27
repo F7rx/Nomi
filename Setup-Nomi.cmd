@@ -11,10 +11,9 @@ pushd campus || goto error
 node setup-sqlite.mjs || goto suberror
 node models.mjs || goto suberror
 node automation.mjs || goto suberror
-node prime.mjs || goto suberror
 popd
 call npm.cmd test || goto error
-echo Setup complete. See README.md for the Ollama model and Gemini options.
+echo Setup complete. Run "ollama pull qwen3.5:9b" if you have no local model yet, then open "Start Nomi.cmd".
 pause
 exit /b 0
 :nodeError

@@ -1,4 +1,3 @@
-import {createHash} from 'node:crypto'
 import {pipeline, env} from '@huggingface/transformers'
 import {KokoroTTS} from 'kokoro-js'
 import {fileURLToPath} from 'node:url'
@@ -72,16 +71,6 @@ export async function transcribe(pcm,model='base.en',language=''){
 export function clean(text){
   return text.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/https?:\/\/\S+|\[[^\]]*(?:\.md|chunk)[^\]]*\]|[*#_`~|>]/gi,' ').replace(/\s+/g,' ').trim()
 }
-export function clipPaths(text){
- const digest=createHash('sha256').update('Kokoro-82M-q8:af_heart:1.04:'+clean(text)).digest('hex')
- return fileURLToPath(new URL('./.runtime/audio/'+digest+'.wav',import.meta.url))
-}
-export function readClip(text){
- try{
-  const wav=readFileSync(clipPaths(text))
-  if(wav.length>1000&&wav.toString('ascii',0,4)==='RIFF')return wav
- }catch(e){if(e.code!=='ENOENT')throw e}
-}
 // Share initialization with the first request. A failed preload remains retryable.
 export function warmVoice(){
   speaker??=KokoroTTS.from_pretrained('kokoro',{device:'cpu',dtype:'q8'})
@@ -89,8 +78,6 @@ export function warmVoice(){
   return speaker
 }
 export async function speak(text,voice='af_heart',rate=1){
- const clip=voice==='af_heart'&&rate===1&&readClip(text)
- if(clip)return clip
   return Buffer.from((await (await warmVoice()).generate(clean(text).replace(/\bNomi\b/gi,'Noh-mee'),{voice,speed:rate===1?1.04:rate})).toWav())
 }
 export async function prepare(){

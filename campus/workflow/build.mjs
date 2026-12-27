@@ -126,11 +126,11 @@ link('Photo attached?','Inspect photo (VLM)');link('Photo attached?','Retrieve g
 link('Retrieve guides','Print desk agent');link('Print desk agent','Grounding check');link('Grounding check','Reply with answer')
 link('Chat model','Print desk agent',{type:'ai_languageModel'});link('Conversation memory','Print desk agent',{type:'ai_memory'})
 
-note('Note: guardrail',[180,-60],440,220,3,'## 1 · Guardrail before the model\nRefunds, rule overrides, complaints and requests for a person never reach the LLM. Plain code decides, so a clever prompt has nothing to persuade.')
-note('Note: handoff',[660,-120],660,160,3,'## 2 · Human escalation\nOpens a ticket in the staff queue and tells the student where to go.')
-note('Note: rag',[880,500],300,260,5,'## 3 · Private knowledge\nMiniLM embeddings plus shared keywords rank the guide passages. The top three that score at least 0.28 go into the prompt.')
-note('Note: agent',[1220,820],980,150,4,'## 4 · Agent, memory and tools\nThe model decides when to call a tool. Memory keeps the last four exchanges per session. Tools validate every argument and do the arithmetic.')
-note('Note: check',[1780,180],480,160,6,'## 5 · Grounding check\nRejects numbers that no tool or passage produced, and declines unsupported answers.')
+note('Note: guardrail',[180,60],440,140,3,'## 1 · Guardrail before the model\nRefunds, rule overrides, complaints and requests for a person never reach the LLM. Plain code decides, so a clever prompt has nothing to persuade.')
+note('Note: handoff',[660,-60],660,100,3,'## 2 · Human escalation\nOpens a ticket in the staff queue and tells the student where to go.')
+note('Note: rag',[840,560],320,180,5,'## 3 · Private knowledge\nMiniLM embeddings plus shared keywords rank the guide passages. The top three that score at least 0.28 go into the prompt.')
+note('Note: agent',[1220,820],980,110,4,'## 4 · Agent, memory and tools\nThe model decides when to call a tool. Memory keeps the last four exchanges per session. Tools validate every argument and do the arithmetic.')
+note('Note: check',[1780,240],480,110,6,'## 5 · Grounding check\nRejects numbers that no tool or passage produced, and declines unsupported answers.')
 
 export const workflow={id:'NomiCampusDesk01',name:'Nomi | Campus print desk',nodes,connections,active:false,
   settings:{executionOrder:'v1',timezone:'Africa/Casablanca',saveExecutionProgress:false}}

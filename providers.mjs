@@ -8,6 +8,7 @@ export function settings(env=process.env, path=new URL('./.env',import.meta.url)
   const key=value('GEMINI_API_KEY')
   return {
     preferred:value('OLLAMA_MODEL'),store:value('OLLAMA_MODELS'),
+    vision:value('VISION_MODEL'),history:value('NOMI_N8N_HISTORY')!=='0',
     gemini:/^gemini-[a-z0-9.-]{1,64}$/.test(gemini)?gemini:null,
     key:/^[!-~]{10,256}$/.test(key)?key:''
   }

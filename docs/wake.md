@@ -16,8 +16,8 @@ The download command checks each model’s digest and runs inference on silence.
 
 ## Demonstrate a turn
 
-1. Start Nomi and select **Local only** under **Models & voice → Text model**. Use English and an installed Whisper model under **Voice & mic**. Test the microphone once and allow browser access.
-2. Under **Voice & mic → Optional wake companion**, turn on **Listen for the wake companion** and choose **Done**. This permission lasts only in this tab.
+1. Start Nomi and select **Local only** under **Models & voice then Text model**. Use English and an installed Whisper model under **Voice & mic**. Test the microphone once and allow browser access.
+2. Under **Voice & mic then Optional wake companion**, turn on **Listen for the wake companion** and choose **Done**. This permission lasts only in this tab.
 3. In PowerShell, run `.\.venv\Scripts\python.exe optional/wake.py --listen`. If the chat address uses a different port, add `--port` followed by that number. The default is 13219.
 4. Return to the focused chat with an empty draft. Say **“Hey Jarvis”**. Once **Listening** appears, ask **“What do I need to collect my order?”** and pause. Check the transcript, guide citation and spoken answer. The chat returns to standby automatically.
 5. Try unrelated speech. It should leave the draft unchanged. After eight seconds, repeat the wake phrase and ask **“Check order 1042.”** Verify the pickup reference.

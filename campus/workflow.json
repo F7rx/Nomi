@@ -384,12 +384,12 @@
       "typeVersion": 1,
       "position": [
         180,
-        -60
+        60
       ],
       "parameters": {
         "content": "## 1 · Guardrail before the model\nRefunds, rule overrides, complaints and requests for a person never reach the LLM. Plain code decides, so a clever prompt has nothing to persuade.",
         "width": 440,
-        "height": 220,
+        "height": 140,
         "color": 3
       }
     },
@@ -400,12 +400,12 @@
       "typeVersion": 1,
       "position": [
         660,
-        -120
+        -60
       ],
       "parameters": {
         "content": "## 2 · Human escalation\nOpens a ticket in the staff queue and tells the student where to go.",
         "width": 660,
-        "height": 160,
+        "height": 100,
         "color": 3
       }
     },
@@ -415,13 +415,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        880,
-        500
+        840,
+        560
       ],
       "parameters": {
         "content": "## 3 · Private knowledge\nMiniLM embeddings plus shared keywords rank the guide passages. The top three that score at least 0.28 go into the prompt.",
-        "width": 300,
-        "height": 260,
+        "width": 320,
+        "height": 180,
         "color": 5
       }
     },
@@ -437,7 +437,7 @@
       "parameters": {
         "content": "## 4 · Agent, memory and tools\nThe model decides when to call a tool. Memory keeps the last four exchanges per session. Tools validate every argument and do the arithmetic.",
         "width": 980,
-        "height": 150,
+        "height": 110,
         "color": 4
       }
     },
@@ -448,12 +448,12 @@
       "typeVersion": 1,
       "position": [
         1780,
-        180
+        240
       ],
       "parameters": {
         "content": "## 5 · Grounding check\nRejects numbers that no tool or passage produced, and declines unsupported answers.",
         "width": 480,
-        "height": 160,
+        "height": 110,
         "color": 6
       }
     }

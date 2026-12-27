@@ -120,7 +120,8 @@ try{
   model=name
   // Use the chat model for photos when it can see, otherwise any installed model that can.
   const sees=async m=>(await fetch(base+'/api/show',{method:'POST',body:JSON.stringify({model:m}),signal:AbortSignal.timeout(15000)}).then(r=>r.json()).catch(()=>null))?.capabilities?.includes('vision')
-  let vision=process.env.VISION_MODEL||''
+  let vision=options.vision
+  if(vision&&!names.includes(vision))throw Error('VISION_MODEL is not installed. Run ollama pull '+vision+' or clear the setting in .env.')
   for(const m of vision?[]:names)if(await sees(m)){vision=m;break}
   const config={key:hosting?process.env.NOMI_BRIDGE_KEY:randomBytes(32).toString('hex'),models:hosting?[model]:names}
   const desktop=await serve({...config,desktop:true,origin:base},hosting?3212:0)
