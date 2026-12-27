@@ -972,7 +972,7 @@ function releaseReplyMic(){
   if(mic)$('#mic').classList.toggle('active',!!listening)
 }
 function canMonitorReply(){
-  return interruptVoiceChat&&voice&&!present&&!document.hidden&&!dialog.open&&!hasDraft()&&
+  return interruptVoiceChat&&voice&&!document.hidden&&!dialog.open&&!hasDraft()&&
     !listening&&!wake.enabled&&!studioPanel.external&&engine.mode==='local'&&!muted
 }
 function silence(){
@@ -996,7 +996,7 @@ function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
   const local=selectedVoice(voices)
   if(!local){notice('No installed voice for this language. Text remains available.');return null}
   const synth=local.id?neuralSynth(local.id,Number(prefs.rate||1),Number(prefs.volume||1)):window.speechSynthesis
-  const source=speechInput(config.speechModels,voiceDesk.model,prefs.language)
+  const source=speechInput(config.speechModels,voiceDesk.model,present?'en-US':prefs.language)
   function idle(played){
     if(speaking!==stream)return
     releaseReplyMic()
@@ -1114,7 +1114,7 @@ async function listen(auto,file){
   if(!voice&&!file&&!studioPanel.external){
     modal('Enable local voice?')
     el('p',(useWhisper?'Dictation uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
-    if(useWhisper&&!present)interruptOption()
+    if(useWhisper)interruptOption()
     option('Enable for this tab',()=>{voice=true;listen(auto)},'mic')
     return
   }
@@ -1577,7 +1577,7 @@ function voiceSettings(){
   check.checked=continuous
   check.onchange=()=>{continuous=check.checked}
   wrap.append(' Listen again after each voice reply in this tab')
-  if(student&&voiceDesk.model&&!present)interruptOption()
+  if(student&&voiceDesk.model)interruptOption()
   el('small','Press Stop or Escape to interrupt. Speech uses installed on-device packs.',dialog)
 }
 function health(){
