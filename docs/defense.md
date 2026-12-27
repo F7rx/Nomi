@@ -35,6 +35,9 @@ n8n's memory node stores the last four exchanges under a session ID. If a studen
 **How does RAG work here?**
 Five Markdown guides are split at headings into 15 passages. MiniLM embeds each one. The question is embedded the same way, and passages are ranked by cosine similarity plus a small lift for shared keywords. The top three above 0.28 go into the prompt. The agent must answer from them, and code checks that it did.
 
+**Why RAG instead of retraining the model?**
+Desk rules change often. With RAG, staff edit a Markdown file and restart, and every answer can show the passage it came from. Retraining needs many examples and GPU time, has to be repeated for each change, and still gives no source.
+
 **Why split at headings instead of every 500 tokens?**
 Each section already answers one question in 20 to 40 words. Fixed-size chunks would mix two rules in one passage and make the citation vague.
 
