@@ -119,3 +119,26 @@ test('a kind word does not count against a grounded answer',()=>{
   const invented=ground({question:'Half my pages came out blank.',output:'I am sorry. We will refund everything and courier replacement copies tonight.',passages},numbers)
   assert.equal(invented.kind,'unknown')
 })
+test('a price with a decimal point is spoken whole or replaced',()=>{
+  const observation=JSON.stringify({ok:true,input:{pages:62,ink:'mono'},output:{totalMAD:27.9,discountPercent:10},say:'For 62 black and white A4 sides, the estimate is 27.90 dirhams. That includes the 10 percent discount.'})
+  const steps=[{action:{tool:'quote_print'},observation}],question='I have a sixty two page thesis in black and white. What will it cost?'
+  const good=ground({question,steps,output:'The estimate is 27.90 MAD with a 10% discount applied. Would you like to upload your file now?'},numbers)
+  assert.equal(good.answer,'The estimate is 27.90 MAD with a 10% discount applied.')
+  assert.equal(good.grounding.status,'tool')
+  for(const output of ['It costs 90 MAD.','That is 62 pages with a 10% discount.','The total is 31 dirhams.']){
+    const bad=ground({question,steps,output},numbers)
+    assert.equal(bad.grounding.status,'corrected',output)
+    assert.match(bad.answer,/27\.90 dirhams/)
+  }
+  assert.deepEqual(numbers('27.90, 1,000 and 1042.').map(Number),[27.9,1000,1042])
+})
+test('unrelated tool calls and special days end in a refusal',()=>{
+  const steps=[{action:{tool:'desk_status'},observation:JSON.stringify({ok:true,input:{},output:{open:false},say:'The desk is closed right now.'})}]
+  assert.equal(ground({question:'Who won the last World Cup?',steps,output:'I can’t answer that from our print desk guides.'},numbers).kind,'unknown')
+  const passages=[{id:'collection1',title:'Collection guide',heading:'Opening hours',text:'The campus print desk opens Monday through Friday from nine in the morning to five in the afternoon. The desk is closed on Saturday and Sunday.'}]
+  assert.equal(ground({question:'Are you open on public holidays?',passages,output:'According to our Collection guide, the desk is closed on Saturday and Sunday. [source: collection1]'},numbers).kind,'unknown')
+})
+test('asking for a missing order number is a question, not a claim',()=>{
+  const result=ground({question:'Can you check my order?',output:"I'd be happy to help! I just need your four-digit order number to look it up for you. Could you please provide that?"},numbers)
+  assert.equal(result.kind,'clarify')
+})

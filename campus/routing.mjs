@@ -5,7 +5,7 @@ export {staffReason}
 const study=/\b(?:study|revision|revise|review|studying|exam prep)\b/i
 const duration=/\b(?:minutes?|mins?|hours?|hrs?)\b/i
 const service=/\b(?:print(?:ing)? (?:desk|counter|shop|quote|prices?|rates?|fees?|cost|policy|service|hours|orders?|jobs?)|printouts?|campus print(?:ing)?|collection (?:policy|guide)|pick[ -]?up (?:policy|requirements|guide|code)|reprint|printed sides?|a\s?4 (?:copies|pages)|damaged (?:pages|prints?)|pages?.{0,18}(?:missing|damaged|streaks?))\b/i
-const policy=/\b(?:miss(?:ed)? (?:a |my |one )?flash ?card|flash ?card (?:review|interval)|study desk|focus timer|task reminders?|revision guide|active recall|practice exam strategy)\b/i
+const policy=/\b(?:miss(?:ed)? (?:a |my |one )?flash ?card|flash ?card (?:review|interval)|study desk|focus (?:timer|blocks?|sessions?)|task reminders?|revision guide|active recall|practice exam strategy)\b/i
 const change=/^(?:(?:please|and|okay|ok|actually)[, ]+)*(?:make (?:that|it)|change (?:that|it) to|(?:how|what) about|instead|in (?:colou?r|black)|(?:colou?r|mono|black and white)\b)/i
 const morePrint=/\b(?:deliver\w*|collect(?:ion)?|opening hours|weekend|saturday|sunday|open today|bring|pick[ -]?up|hold (?:it|orders)|discount|order|price|colou?r|cancell?ation|file format|turnaround|streaks?|damaged|supervisor|refund|close today|how long|what time|student card|qr code)\b/i
 const amount=/\b(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\b/i
@@ -31,7 +31,7 @@ export function route(messages,{campus=false}={}){
  if(!explicit&&raw.includes('\n')&&!staffReason(text))return null
  const last=messages.at(-2)?.service
  const adjustment=isRevision(text)
- const planIntent=study.test(text)&&duration.test(text)&&/\b(study|plan|schedule|split|organize|revise|budget|session|allocate)\b/i.test(text)
+ const planIntent=(study.test(text)||/\bminutes? plan for\b|\bplan (?:my |a |me )*.{0,20}\bfor .{0,30}\b(?:exam|quiz|test|course|class)\b/i.test(text))&&duration.test(text)&&/\b(study|plan|schedule|split|organize|revise|budget|session|allocate)\b/i.test(text)
  let topic
  if(campus||staffReason(text)&&(staffIntent.test(text)||last?.topic==='print'))topic='print'
  else if(planIntent||last?.topic==='plan'&&adjustment&&!/\b(?:pages?|sides?|print|colou?r)\b/i.test(text))topic='plan'

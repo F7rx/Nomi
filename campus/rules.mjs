@@ -20,10 +20,10 @@ export function numbers(text){
   const singles='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
   const tens='zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')
   const values=[]
-  const tokens=text.toLowerCase().replace(/\b(hundred|thousand) and\b/g,'$1').match(/[a-z]+|\d+/g)||[]
+  const tokens=text.toLowerCase().replace(/\b(hundred|thousand) and\b/g,'$1').replace(/(\d),(?=\d{3}\b)/g,'$1').match(/[a-z]+|\d+(?:\.\d+)?/g)||[]
   for(let i=0;i<tokens.length;i++){
     const word=tokens[i]
-    if(/^\d+$/.test(word)){values.push(word);continue}
+    if(/^\d/.test(word)){values.push(word);continue}
     if(word==='oh'){values.push('0');continue}
     let n=singles.indexOf(word)
     if(n<0){
@@ -86,14 +86,16 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
   // Compare word stems, so "closes" supports "closed".
   const stop=new Set('about according after again also been before bring could does from have help here into just like more need only please should some tell than that their them then there these they this those through want what when where which will with would your guide policy'.split(' '))
   const words=s=>[...new Set((s.toLowerCase().match(/[a-z]{4,}/g)||[]).map(w=>w.replace(/(?:ing|ed|es|s)$/,'')))].filter(w=>!stop.has(w))
-  const sentences=text.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g)?.map(s=>s.trim())??[]
+  // Split only between sentences, so a price such as 27.90 stays whole.
+  const sentences=text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d"“])/u).filter(Boolean)
   const asked1=new Set(words(question))
   // Drop later sentences that add promises or offers the evidence never made.
-  // Offering a ticket is allowed, because the desk has a tool for it.
+  // Offering a ticket is the only offer allowed, because the desk has a tool for it.
+  const offer=s=>s.endsWith('?')&&/\b(?:would you like|do you want|shall i|should i|can i|may i)\b/i.test(s)
   const trim=known=>{
     const kept=sentences.filter((s,i)=>{
       const own=words(s).filter(w=>!asked1.has(w))
-      return i===0||/\bticket\b/i.test(s)&&s.endsWith('?')||own.length>0&&own.filter(w=>known.has(w)).length/own.length>=.5
+      return i===0||/\bticket\b/i.test(s)&&s.endsWith('?')||!offer(s)&&own.length>0&&own.filter(w=>known.has(w)).length/own.length>=.5
     })
     text=kept.join(' ')
     return sentences.length-kept.length
@@ -105,11 +107,14 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
     const kind={quote_print:'quote',lookup_order:'lookup',open_ticket:'ticket',desk_status:'hours',plan_study:'plan'}[last.name]??'tool'
     const {trimmed}=last
     delete last.trimmed
+    // The model sometimes checks the clock for an unrelated question.
+    if(last.name==='desk_status'&&!/\b(?:open|clos|hours?)/i.test(text))return result('unknown',decline,'unsupported',{reason:'The reply did not use the opening hours it looked up.'})
     // The one fact that matters most in each answer must match the tool.
     const wrong=last.name==='lookup_order'?(last.output.state==='ready')!==/\bready\b/i.test(text)&&!/\bnot (?:yet )?ready\b/i.test(text)
+      :last.name==='quote_print'?!numbers(text).map(Number).includes(last.output.totalMAD)
       :last.name==='desk_status'?last.output.open===/\bclosed\b/i.test(text):false
     if(text&&!foreign.length&&!wrong)return result(kind,text,'tool',trimmed?{trimmed}:{})
-    return result(kind,last.say,'corrected',{reason:wrong?'The reply contradicted the tool result.':foreign.length?'Reply contained unverified numbers: '+foreign.join(', ')+'.':'The model returned no usable text.'})
+    return result(kind,last.say,'corrected',{reason:foreign.length?'Reply contained unverified numbers: '+foreign.join(', ')+'.':wrong?'The reply did not match the tool result.':'The model returned no usable text.'})
   }
 
   // Only statements need support. Questions back to the student are judged below,
@@ -127,12 +132,15 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
   if(/\[unknown\]/i.test(raw)||!text)return asked?result('clarify',asked.say,'clarify'):result('unknown',decline,'unsupported',{reason:'No passage or tool answers this question.'})
   const askingFor=/\b(?:order number|four[- ]digit|how many|colou?r or)\b/i.test(text)
   const offering=sentences.length<4&&/\bticket\b/i.test(statements)&&/\?$/.test(text)
-  const questionOnly=(!statements||offering||askingFor&&sentences.length<3)&&text.length<200&&!foreign.length&&!/\b(?:dirhams?|mad|free)\b/i.test(text)
+  const questionOnly=(!statements||offering||askingFor&&sentences.length<(text.endsWith('?')?4:3))&&text.length<200&&!foreign.length&&!/\b(?:dirhams?|mad|free)\b/i.test(text)
   if(asked)return result('clarify',questionOnly?text:asked.say,'clarify')
   if(photo?.available&&!foreign.length&&!cited){
     const seen=new Set(words(JSON.stringify(photo)))
     if(words(text).some(w=>seen.has(w)))return result('photo',text,'photo')
   }
+  // Regular hours say nothing about special days.
+  const special=question.match(/\b(?:holidays?|eid|ramadan|christmas|new year)\b/i)?.[0].toLowerCase().replace(/s$/,'')
+  if(special&&!passages.some(p=>p.text.toLowerCase().includes(special)))return result('unknown',decline,'unsupported',{reason:'The guides do not mention '+special+'.'})
   if(best&&(cited===best.p.id||best.score>=.6)&&best.score>=.45){
     const score=+best.score.toFixed(2)
     if(!foreign.length){

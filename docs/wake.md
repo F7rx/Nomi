@@ -4,13 +4,15 @@ Say **“Hey Jarvis”**, wait for **Listening**, then ask one question. This op
 
 ## Set up once
 
-Use Windows x64 with Python 3.12. From the Nomi folder, run these PowerShell commands after the normal Nomi setup. Internet access is needed for the packages and three ONNX files.
+Use Windows x64 with Python 3.12. If it is missing, run `winget install Python.Python.3.12` and open a new terminal. From the Nomi folder, run these PowerShell commands after the normal Nomi setup. Internet access is needed for the packages and three ONNX files.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe optional/wake.py --download
 ```
+
+If an existing `.venv` reports **No Python at**, it was created with a Python that is no longer there. Run `python -m venv --upgrade .venv` to repair it.
 
 The download command checks each model’s digest and runs inference on silence. Use `--check` to repeat the check offline. Both commands leave the microphone closed. The models live in `optional/models/` and stay outside the repository.
 
