@@ -69,10 +69,44 @@ test('no Markdown, links or file references are spoken',()=>{
 test('fifteen short passages, retrieved by meaning and kept in their collection',async()=>{
   assert.equal(chunks.length,15)
   for(const c of chunks)assert.ok(c.text.length<250)
-  for(const [query,id] of [['Where do I pick up my print job?','collection2'],['My pages have streaks','support1'],['How long do you hold orders?','collection3']]){
+  for(const [query,id] of [['Where do I pick up my print job?','collection2'],['Where exactly do I go to grab my printouts?','collection2'],['Half my pages came out blank','support1'],['My pages have streaks','support1'],['How long do you hold orders?','collection3']]){
     const hits=await retrieve(query,'print')
     assert.equal(hits.length,3)
     assert.ok(hits.some(c=>c.id===id&&c.score>=.28),query)
   }
+  for(const query of ['What is the capital of France?','Can I pay with bitcoin?','Do you sell notebooks and pens?'])
+    assert.ok((await retrieve(query,'print')).every(c=>c.score<.28),query)
   assert.ok((await retrieve('What happens if I miss a flashcard?','study')).every(c=>/^(study|revision)/.test(c.id)))
+})
+test('invented promises are trimmed and contradicted facts are replaced',()=>{
+  const steps=[step('lookup_order',lookupOrder({order:'1043'}))],question='Check order 1043.'
+  const extra=check({question,steps,output:'Order 1043 is printing. It will be ready soon. Would you like to upload it now?'})
+  assert.equal(extra.answer,'Order 1043 is printing.')
+  assert.equal(extra.grounding.trimmed,2)
+  const wrong=check({question,steps,output:'Order 1043 is ready to collect.'})
+  assert.equal(wrong.grounding.status,'corrected')
+  assert.match(wrong.answer,/is printing/)
+})
+test('an ink the student never chose becomes a question',()=>{
+  const steps=[step('quote_print',quotePrint({sides:25,ink:'mono'}))]
+  const strict=check({question:'How much for 25 pages?',steps,output:'It costs 12 dirhams and 50 centimes.'})
+  assert.equal(strict.answer,'Would you like that in colour or black and white?')
+  assert.equal(ground({question:'How much for 25 pages?',steps,output:'It costs 12 dirhams and 50 centimes.',strict:false},numbers).kind,'quote')
+})
+test('a policy answer can offer a ticket, but a soft refusal is a refusal',()=>{
+  const passages=[passage('support1')]
+  const offer=check({question:'My print has streaks',passages,output:'According to our service policy, bring the printout and receipt to counter two within two working days. Would you like me to open a ticket?'})
+  assert.equal(offer.source.id,'support1')
+  assert.match(offer.answer,/open a ticket\?$/)
+  assert.equal(check({question:'Can I pay with bitcoin?',passages,output:'I have no information about bitcoin. What would you like to print?'}).kind,'unknown')
+  assert.equal(check({question:'Can you check my order?',passages,output:'Sure, please tell me your four-digit order number.'}).kind,'clarify')
+})
+test('derived quantities pass, and a ticket cannot be claimed without the tool',()=>{
+  const history=[{question:'Price for 49 colour copies',reply:'98 dirhams.'}]
+  const more=check({question:'And one more page?',history,steps:[step('quote_print',quotePrint({sides:50,ink:'colour'}))],output:'For 50 colour sides, the estimate is 90 dirhams with the 10 percent discount.'})
+  assert.equal(more.kind,'quote')
+  const jump=check({question:'And one more page?',history,steps:[step('quote_print',quotePrint({sides:80,ink:'colour'}))],output:'144 dirhams.'})
+  assert.equal(jump.kind,'clarify')
+  assert.equal(check({question:'Look into it',output:'I have opened a ticket for you.'}).kind,'unknown')
+  assert.equal(check({question:'Can someone look into it?',output:'I can open a ticket for staff to inspect it. Shall I?'}).kind,'clarify')
 })

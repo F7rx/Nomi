@@ -18,16 +18,17 @@ dialog:has(> .pipe-desk)::backdrop{background:#0006;backdrop-filter:blur(3px)}
 .pipe-desk small{margin:0;letter-spacing:-.01em}
 .pipe-desk p{font-size:13px;line-height:1.55;margin:8px 0 16px}
 .pipe-tabs{
-  margin:0 var(--gutter) 4px;position:relative;display:grid;grid-template-columns:1fr 1fr;
+  margin:0 var(--gutter) 4px;position:relative;display:grid;grid-template-columns:repeat(3,1fr);
   background:var(--bg);border:1px solid var(--line);border-radius:13px;padding:3px
 }
 .pipe-tabs button,.pipe-tabs button:enabled:hover{background:none;color:var(--dim);position:relative;padding:8px 4px}
 .pipe-tabs button:is([aria-selected=true],:enabled:hover){color:var(--ink)}
 .pipe-tabs:before{
-  content:'';position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);
+  content:'';position:absolute;inset:3px auto 3px 3px;width:calc(100%/3 - 2px);
   border-radius:9px;background:var(--hover)
 }
 .pipe-tabs[data-view=trace]:before{transform:translateX(100%)}
+.pipe-tabs[data-view=queue]:before{transform:translateX(200%)}
 .pipe-page{
   overflow:auto;min-height:0;overscroll-behavior:contain;padding:17px var(--gutter) 22px;
   scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dim) 34%,transparent) transparent;
@@ -181,3 +182,12 @@ main:has(#guidedRun:not([hidden])):not(.chat) .compose-area{padding-bottom:4vh}
 @media(prefers-reduced-motion:no-preference){#guidedRun:not([hidden]) .guide-body{animation:pipe-enter .2s ease-out}}
 @media print{#guidedRun{display:none}}
 .campus main:has(#guidedRun:not([hidden])) #clips{display:flex;gap:6px;font-size:13px}
+
+/* Staff queue */
+.pipe-ticket{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:13px 15px;margin-bottom:9px}
+.pipe-ticket>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.pipe-ticket strong:first-letter{text-transform:uppercase}
+.pipe-ticket p{margin:4px 0 8px}
+.pipe-ticket button{padding:5px 11px;border:1px solid var(--line);color:var(--mid)}
+.pipe-ticket[data-status=resolved]{opacity:.55}
+.pipe-webhook a{color:var(--ink);font-size:13px;text-underline-offset:3px}

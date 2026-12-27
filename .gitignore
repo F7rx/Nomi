@@ -13,7 +13,7 @@
 *.db*
 /data/
 .runtime/
-evaluation.json
+evaluation*.json
 nomi-campus-checks.json
 # Dependencies and model downloads
 node_modules/

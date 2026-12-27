@@ -9,7 +9,7 @@ export function studio({config,prefs,voiceDesk,availableVoices,playbackLanguage,
     modal(engine.mode==='backup'?'Allow a Gemini backup?':'Send this question to Gemini?')
     el('p',engine.mode==='backup'?'If Ollama fails before it replies, Nomi can send the following text to Google.':'Nomi will send the following text to Google.',dialog)
     el('div',question,dialog).className='entry'
-    el('p','Use fictional data only. Campus requests can include three guide excerpts and the last print quantity and ink. Other history, recordings and notes stay here.',dialog)
+    el('p','Use fictional data only. Campus requests also include up to three guide passages, tool results and your last four desk questions. Photos, recordings, notes and other chats stay here.',dialog)
     button(dialog,'Allow for this question',()=>{dialog.close();proceed()},'cloud').className='primary'
     button(dialog,'Keep draft',()=>dialog.close(),'arrow-left')
     render()

@@ -79,6 +79,7 @@ const assets = {
   '/msal.js':'node_modules/@azure/msal-browser/lib/msal-browser.min.js',
   '/inter.woff2':'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'
 }
+assets['/samples/damaged-print.jpg']='samples/damaged-print.jpg'
 for(const sample of ['pickup','quote','revise','order','refund']){
   assets['/samples/'+sample+'.wav']='samples/'+sample+'.wav'
 }
@@ -108,7 +109,7 @@ export const server = createServer(async (req,res)=>{
   try {
     if (req.method==='GET'){
       if(Object.hasOwn(assets,url)){
-        const type = {wav:'audio/wav',html:'text/html',mjs:'text/javascript',js:'text/javascript',css:'text/css',png:'image/png',woff2:'font/woff2'}[assets[url].split('.').pop()]
+        const type = {wav:'audio/wav',html:'text/html',mjs:'text/javascript',js:'text/javascript',css:'text/css',png:'image/png',jpg:'image/jpeg',woff2:'font/woff2'}[assets[url].split('.').pop()]
         res.setHeader('Content-Type',type)
         return res.end(readFileSync(assets[url]))
       }

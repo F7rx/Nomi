@@ -22,11 +22,22 @@ export async function embed(text){
   const model=await encoder
   return (await model(text,{pooling:'mean',normalize:true})).tolist()
 }
+// Hybrid ranking: meaning from the embedding, plus a small lift for shared
+// words. Short passages about one subject sit close together in vector space.
+const common=new Set('about and any are can could did does for from get has have how into its just may much need not our out should that the their them then there they this was were what when where which who why will with would you your'.split(' '))
+const stems=text=>new Set((text.toLowerCase().match(/[a-z]{3,}/g)||[]).filter(w=>!common.has(w)).map(w=>w.replace(/(?:ing|ed|es|s)$/,'')))
+export function keywordShare(query,passage){
+  const asked=[...stems(query)],found=stems(passage)
+  return asked.length?asked.filter(w=>found.has(w)).length/asked.length:0
+}
 async function buildIndex(){
   const vectors=await embed(chunks.map(c=>c.heading+'. '+c.text))
   return async (query,topic)=>{
     const [v]=await embed([query])
-    return chunks.map((c,i)=>({...c,score:+v.reduce((s,x,j)=>s+x*vectors[i][j],0).toFixed(4)}))
+    return chunks.map((c,i)=>{
+      const cosine=v.reduce((s,x,j)=>s+x*vectors[i][j],0)
+      return {...c,cosine:+cosine.toFixed(4),score:+(cosine+.2*keywordShare(query,c.heading+' '+c.text)).toFixed(4)}
+    })
       .filter(c=>!topic||/^(study|revision)/.test(c.id)===(topic!=='print'))
       .sort((a,b)=>b.score-a.score).slice(0,3)
   }

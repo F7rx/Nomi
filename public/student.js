@@ -38,22 +38,35 @@ export function evidence(article,s,save){
    img.src=s.qr
    add(box,'p','Show this reference and your student card at counter two.')
   }
- }else if(s.staff)add(box,'strong',s.staff)
+ }else if(tool?.name==='deskStatus'){
+  add(box,'strong',tool.output.open?'Open now':'Closed now')
+  add(box,'p',tool.output.now+' · Weekdays '+tool.output.opens+' to '+tool.output.closes)
+ }
+ if(s.ticket){
+  const card=add(box,'div','','ticket')
+  add(card,'strong','Ticket '+s.ticket.id)
+  add(card,'span',s.ticket.priority==='high'?'High priority':'In the staff queue')
+  add(box,'p',s.ticket.category.replaceAll('_',' ')+(s.ticket.order?' · order '+s.ticket.order:'')+' · '+s.ticket.summary)
+ }
+ if(s.photo){
+  add(box,'strong',s.photo.available?'Photo check · '+s.photo.defect:'Photo check unavailable')
+  add(box,'p',s.photo.description)
+ }
  if(source){
   const src=add(box,'details','','guide')
   add(src,'summary',source.title+' · '+source.heading)
   add(src,'p',source.text)
-  add(src,'small',source.file+' · '+source.id+' · cosine '+source.score.toFixed(3))
+  add(src,'small',source.file+' · '+source.id+' · score '+source.score.toFixed(2))
  }
  const info=add(box,'details','','service-info')
  add(info,'summary','n8n · '+(tool?.name||s.kind)+' · '+s.memory+'/4 turns · '+(s.metrics.workflow/1000).toFixed(2)+' s')
  const engine=[s.provider,s.model].filter(Boolean).join(' · ')||'Local model'
- add(info,'p',engine+' · '+s.decision+' → '+s.kind)
+ add(info,'p',engine+' · '+s.decision)
  if(s.fallback)add(info,'small','Backup model used for this response.')
- if(s.guardrail)add(info,'p',s.guardrail.reason+' · Supervisor review required. No transaction performed.')
+ if(s.guardrail)add(info,'p',s.guardrail.reason+' · Decided in code before any model call. No transaction performed.')
  if(s.grounding){
-   const {status,sourceId,threshold,reason}=s.grounding
-   add(info,'small',['Evidence',status,sourceId,source&&Number.isFinite(threshold)?'Minimum similarity '+threshold:'',reason].filter(Boolean).join(' · '))
+   const {status,sourceId,score,reason}=s.grounding
+   add(info,'small',['Grounding check',status,sourceId,Number.isFinite(score)?Math.round(score*100)+'% of the wording found in the passage':'',reason].filter(Boolean).join(' · '))
  }
  const steps=s.steps?.length?s.steps:tool?[tool]:[]
  for(const [i,step] of steps.entries()){
@@ -61,7 +74,7 @@ export function evidence(article,s,save){
    add(info,'pre',JSON.stringify({input:step.input,output:step.output},null,2))
  }
  const timing=add(info,'div','','stage-times')
- const stages=[['Whisper',s.metrics.stt],['Retrieval',s.metrics.rag],['LLM',s.metrics.llm],['Tools',s.metrics.tools],['n8n total',s.metrics.workflow],['TTS',s.metrics.tts],['First audio',s.metrics.audio]]
+ const stages=[['Whisper',s.metrics.stt],['Photo',s.metrics.vision],['Retrieval',s.metrics.rag],['LLM',s.metrics.llm],['Tools',s.metrics.tools],['n8n total',s.metrics.workflow],['TTS',s.metrics.tts],['First audio',s.metrics.audio]]
  for(const [name,ms] of stages)if(Number.isFinite(ms))add(timing,'span',name+' '+ms+' ms')
  if(s.ranking?.length)add(info,'small','Top passages · '+s.ranking.map(c=>c.id+' ('+c.score.toFixed(2)+')').join(' · '))
  return (ms,tts)=>{

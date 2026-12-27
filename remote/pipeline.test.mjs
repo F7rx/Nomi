@@ -26,6 +26,7 @@ test('The trace prefers the actual provider, separates synthesis from TTFA and h
   assert.equal(view.model,'backup-model')
   assert.equal(view.fallback,true)
   assert.deepEqual(view.stages.map(s=>s[3]),[450,40,650,0,320])
+  assert.equal(traceState({stats,service:{...service,metrics:{...service.metrics,vision:900,modelCalls:2}}}).stages[2][3],900)
   assert.equal(view.audio,1225)
   assert.equal(view.workflow,700)
   assert.equal(elapsed(0),'0 ms')
@@ -64,7 +65,7 @@ test('download contains the rating sheet as JSON with no user content',async()=>
    download(new Map([['pickup','pass'],['order','retry'],['secret','never export']]))
    assert.equal(artifact.name,'nomi-campus-checks.json')
    const data=await artifact.data
-   assert.equal(data.length,7)
+   assert.equal(data.length,scenarios.length)
    assert.equal(data.find(c=>c.id==='order').result,'retry')
    assert.equal(data.find(c=>c.id==='pickup').result,'pass')
    assert.ok(removed&&!JSON.stringify(data).includes('secret'))

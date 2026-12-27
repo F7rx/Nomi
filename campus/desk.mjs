@@ -18,7 +18,9 @@ export async function present(reply,{history=[],metrics={},model,provider='Ollam
     ...(reply.ticket||tool?.name==='openTicket'?{ticket:reply.ticket??tool.output}:{}),
     ...(reply.photo?{photo:reply.photo}:{}),
     ...(reply.guardrail?{guardrail:reply.guardrail}:{}),
-    grounding:{...reply.grounding,threshold:reply.threshold,sourceId:reply.source?.id??null},
+    grounding:{...reply.grounding,threshold:reply.threshold,sourceId:reply.source?.id??null,
+      // Keep the rejected wording so the trace can show what the check stopped.
+      ...(['corrected','unsupported'].includes(reply.grounding.status)&&reply.draft&&!/^\W*unknown\W*$/i.test(reply.draft)?{draft:reply.draft.slice(0,400)}:{})},
     ranking:reply.ranking??[],decision:steps.map(s=>s.name).join(' → ')||(reply.source?'answer from guide':reply.kind),
     memory:Math.min(4,history.length+(handoff?0:1)),historyUsed:handoff?0:history.length,
     metrics,provider:handoff?'rules':provider,model:handoff?'Policy gate':model,fallback

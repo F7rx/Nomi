@@ -726,7 +726,7 @@ async function attach(file){
       if(readingFile!==token)return
       clearFile()
       image=shot
-      preview('Image · local vision only')
+      preview('Photo · stays on this computer')
     }else{
       const doc=await extract(file)
       if(readingFile!==token)return
@@ -772,7 +772,7 @@ $('#model').onclick=()=>{
 async function send(auto=false,handsFree=false,stt,confirmed=false){
   if(busy||listening)return
   if(readingFile)return notice('Wait for the file to finish loading.')
-  const question=input.value.trim()||(image?'Explain this image.':attachment?'Summarize this document.':'')
+  const question=input.value.trim()||(image?campus?'What is wrong with this print?':'Explain this image.':attachment?'Summarize this document.':'')
   const text=question+attachment
   if(!text)return
   if(image&&engine.mode!=='local')return notice('Choose the local model to analyze an image.')
@@ -789,7 +789,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   const requested=!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
   if(requested)return desk.edit(requested,()=>{input.value='';update();notice('Saved')})
   if(!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
-  if(campus&&(image||attachment||text.length>400))return notice('Ask the print desk a question under 400 characters without attachments.')
+  if(campus&&(attachment||text.length>400))return notice('Ask the print desk a question under 400 characters. You can attach one photo.')
   if(engine.mode!=='local'){
     if(handsFree||attachment||image)return notice('Choose Local only for hands-free chat or documents.')
     if(!confirmed){
@@ -836,7 +836,15 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   log.tabIndex=0
   update()
   if(audio&&handsFree&&conversation&&canInterrupt)wake.monitor('')
-  message(user).parentElement.classList.add('new-turn')
+  const sent=message(user).parentElement
+  sent.classList.add('new-turn')
+  if(shot){
+    // Shown for this session only. Photos are never written to chat history.
+    const thumb=el('img','',sent)
+    thumb.className='sent-photo'
+    thumb.alt='Attached photo'
+    thumb.src='data:image/jpeg;base64,'+shot
+  }
   const answer={role:'assistant',content:''}
   const out=message(answer,c.messages.length)
   out.parentElement.classList.add('new-turn')
@@ -1620,6 +1628,7 @@ const studioPanel=studio({
 const {engine}=studioPanel
 const pipeline=createPipeline({
   prompt:campusPrompt,icons:render,modal,prepare:()=>api('prepare-services',{}),
+  tickets:()=>api('tickets'),resolve:id=>api('tickets/resolve',{id}),
   canGuide:()=>{
     if(busy||listening||hasDraft()){notice('Finish the current message before moving on.');return false}
     if(speaking)silence()
@@ -1650,6 +1659,17 @@ function campusPrompt(text){
 $('#scope').onclick=()=>{pipeline.hideGuide();campus=false;showScope();input.focus()}
 $('#campus').hidden=$('#pipeline').hidden=!student
 $('#upload').hidden=!voiceDesk.model
+$('#photo').hidden=$('#badPrint').hidden=!student||!config.vision
+if(config.vision)$('#file').accept+=',image/*'
+$('#photo').onclick=()=>$('#photoFile').click()
+$('#photoFile').onchange=()=>{const [file]=$('#photoFile').files;$('#photoFile').value='';if(file)attach(file)}
+$('#badPrint').onclick=async()=>{
+  if(busy||listening||hasDraft())return notice('Finish the current message first.')
+  const photo=await fetch('/samples/damaged-print.jpg').then(r=>r.ok&&r.blob()).catch(()=>null)
+  if(!photo)return notice('Sample photo unavailable. Attach your own photo instead.')
+  campusPrompt('My print came out like this. What can I do?')
+  attach(new File([photo],'damaged-print.jpg',{type:'image/jpeg'}))
+}
 $('#upload').onclick=()=>voiceDesk.upload()
 $('#sample').onclick=$('#clips').onclick=()=>{
   if(busy||listening||speaking||hasDraft())return notice('Finish the current message first.')
@@ -1703,7 +1723,7 @@ $('#campus').onclick=()=>{
 $('#pipeline').onclick=()=>pipeline.open()
 $('#deskGuide button').onclick=()=>pipeline.open('tests')
 const examples=['What do I need to collect my order?','How much for 40 black and white pages?','Check order 1042.']
-document.querySelectorAll('#deskIdeas button').forEach((node,i)=>node.onclick=()=>campusPrompt(examples[i]))
+document.querySelectorAll('#deskIdeas button:not(#badPrint)').forEach((node,i)=>node.onclick=()=>campusPrompt(examples[i]))
 let powerSocket
 function watchPower(){
   if(powerSocket||!window.WebSocket)return

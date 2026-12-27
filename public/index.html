@@ -73,6 +73,8 @@
         <button id="tool" title="Prompt tools"><i data-lucide="sliders-horizontal"></i>Tools</button>
         <button id="language" aria-haspopup="dialog" aria-label="Speech language"><i data-lucide="languages"></i><span>Auto</span><i data-lucide="chevron-down"></i></button>
         <button id="scope" hidden aria-label="Leave campus desk"><i data-lucide="printer"></i><span>Campus desk</span><i data-lucide="x"></i></button>
+        <input type="file" id="photoFile" accept="image/*" hidden>
+        <button id="photo" hidden title="Attach a photo of a print" aria-label="Attach a photo of a print"><i data-lucide="camera"></i></button>
         <button id="clips" title="Try a recording" aria-label="Try a recording"><i data-lucide="audio-lines"></i><span>Samples</span></button>
         <button id="upload" hidden aria-label="Upload audio" title="Upload a voice recording"><i data-lucide="file-audio"></i></button>
         <span id="voiceCue" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -92,6 +94,7 @@
       <button><i data-lucide="map-pin"></i><span>Collect a job<small>What should I bring?</small></span></button>
       <button><i data-lucide="calculator"></i><span>Get a quote<small>40 black and white pages</small></span></button>
       <button><i data-lucide="qr-code"></i><span>Track an order<small>Check order 1042</small></span></button>
+      <button id="badPrint" hidden><i data-lucide="scan-search"></i><span>Report a bad print<small>Try a sample photo</small></span></button>
     </div>
     <div id="deskGuide"><button><i data-lucide="route"></i>Run guided tests<i data-lucide="arrow-right"></i></button><button id="sample"><i data-lucide="audio-lines"></i>Try a recording</button></div>
   </section>

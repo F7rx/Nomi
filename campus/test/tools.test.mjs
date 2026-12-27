@@ -56,3 +56,7 @@ test('tickets persist, stay unique per request and can be resolved',()=>{
     assert.equal(ticketDesk(path).list().at(-1).status,'resolved')
   }finally{rmSync(dir,{recursive:true})}
 })
+test('the study planner stays out of print questions',()=>{
+  assert.equal(planStudy({subject:'print job',minutes:80,topic:'print'}).ok,false)
+  assert.equal(planStudy({subject:'SQL',minutes:80,topic:'study'}).ok,true)
+})

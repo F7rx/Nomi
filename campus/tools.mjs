@@ -57,7 +57,8 @@ export function deskStatus(_,now=new Date()){
     say:open?'Yes, the desk is open now and closes at five in the afternoon.':'The desk is closed right now. It opens '+next+' at nine in the morning.'}
 }
 
-export function planStudy({subject,minutes}={}){
+export function planStudy({subject,minutes,topic:desk='plan'}={}){
+  if(desk==='print')return refuse({subject:null},'')
   const time=Number(minutes),topic=String(subject??'').replace(/[^\p{L}\p{N} +&'-]/gu,'').trim().slice(0,60)||'Revision'
   const input={subject:topic,minutes:Number.isInteger(time)?time:null}
   if(!Number.isInteger(time)||time<10||time>180)return refuse(input,'How many minutes can you study? Choose between ten and one hundred and eighty.')

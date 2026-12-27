@@ -56,7 +56,7 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
     :'I couldn’t verify that in the study guides. Please check with your instructor.'
   const raw=String(output).replace(/<think>[\s\S]*?<\/think>/g,'')
   const cited=raw.match(/\[source:\s*([a-z]+\d+)\s*\]/i)?.[1]?.toLowerCase()
-  const text=raw.replace(/\[[^\]]*\]/g,' ').replace(/https?:\/\/\S+|[*#_`|>]/g,' ').replace(/\s+([.,!?])/g,'$1').replace(/\s+/g,' ').trim()
+  let text=raw.replace(/\[[^\]]*\]/g,' ').replace(/https?:\/\/\S+|[*#_`|>]/g,' ').replace(/\s+([.,!?])/g,'$1').replace(/\s+/g,' ').trim()
   const calls=[]
   for(const step of steps){
     const name=step?.action?.tool
@@ -74,29 +74,58 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
   // A quantity or order number the student never said is a hallucination,
   // even when the tool accepted it. Only checked when the history is known.
   const said=numbers(question+' . '+spoken),joined=numbers(question).join('')+' '+said.join('')
-  const invented=c=>Object.values(c.input).some(v=>/^\d+$/.test(String(v))&&!said.includes(String(v))&&!joined.includes(String(v)))
+  // "One more page" is a sum of two numbers the student did say.
+  const now=numbers(question).map(Number),before=numbers(spoken).map(Number)
+  const derived=v=>/\b(?:more|less|fewer|extra|another|add|remove|double|twice)\b/i.test(question)&&before.some(a=>v===a*2||[1,...now].some(b=>v===a+b||v===a-b))
+  const invented=c=>Object.values(c.input).some(v=>/^\d+$/.test(String(v))&&!said.includes(String(v))&&!joined.includes(String(v))&&!(c.name!=='lookup_order'&&derived(Number(v))))
+  if(strict&&last?.name==='quote_print'&&!/colou?r|black|mono|gr[ae]y/i.test(question+' '+spoken))
+    return result('clarify','Would you like that in colour or black and white?','corrected',{reason:'The model assumed an ink the student never chose.'})
   if(strict&&last&&['quote_print','lookup_order','plan_study'].includes(last.name)&&invented(last))
     return result('clarify',last.name==='lookup_order'?'Which order is it? Please say the four-digit number.':'Please tell me the quantity again so I can work that out.','corrected',{reason:'The model supplied a number the student never gave.'})
 
+  // Compare word stems, so "closes" supports "closed".
+  const stop=new Set('about according after again also been before bring could does from have help here into just like more need only please should some tell than that their them then there these they this those through want what when where which will with would your guide policy'.split(' '))
+  const words=s=>[...new Set((s.toLowerCase().match(/[a-z]{4,}/g)||[]).map(w=>w.replace(/(?:ing|ed|es|s)$/,'')))].filter(w=>!stop.has(w))
+  const sentences=text.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g)?.map(s=>s.trim())??[]
+  const asked1=new Set(words(question))
+  // Drop later sentences that add promises or offers the evidence never made.
+  // Offering a ticket is allowed, because the desk has a tool for it.
+  const trim=known=>{
+    const kept=sentences.filter((s,i)=>{
+      const own=words(s).filter(w=>!asked1.has(w))
+      return i===0||/\bticket\b/i.test(s)&&s.endsWith('?')||own.length>0&&own.filter(w=>known.has(w)).length/own.length>=.5
+    })
+    text=kept.join(' ')
+    return sentences.length-kept.length
+  }
+  if(last)last.trimmed=trim(new Set(words(last.say+' '+JSON.stringify(last.output)+' '+passages.map(p=>p.text).join(' '))))
   const evidence=new Set(numbers([question,spoken,JSON.stringify(calls),JSON.stringify(photo??''),...passages.map(p=>p.text)].join(' ')).map(Number))
-  const foreign=[...new Set(numbers(text).map(Number))].filter(n=>n>1&&!evidence.has(n))
+  const foreign=[...new Set(numbers(text.replace(/\bfour[- ]digit\b/gi,' ')).map(Number))].filter(n=>n>1&&!evidence.has(n))
   if(last){
     const kind={quote_print:'quote',lookup_order:'lookup',open_ticket:'ticket',desk_status:'hours',plan_study:'plan'}[last.name]??'tool'
-    if(text&&!foreign.length)return result(kind,text,'tool')
-    return result(kind,last.say,'corrected',{reason:foreign.length?'Reply contained unverified numbers: '+foreign.join(', ')+'.':'The model returned no usable text.'})
+    const {trimmed}=last
+    delete last.trimmed
+    // The one fact that matters most in each answer must match the tool.
+    const wrong=last.name==='lookup_order'?(last.output.state==='ready')!==/\bready\b/i.test(text)&&!/\bnot (?:yet )?ready\b/i.test(text)
+      :last.name==='desk_status'?last.output.open===/\bclosed\b/i.test(text):false
+    if(text&&!foreign.length&&!wrong)return result(kind,text,'tool',trimmed?{trimmed}:{})
+    return result(kind,last.say,'corrected',{reason:wrong?'The reply contradicted the tool result.':foreign.length?'Reply contained unverified numbers: '+foreign.join(', ')+'.':'The model returned no usable text.'})
   }
 
-  const stop=new Set('about according after again also been before bring could does from have help here into just more need only please should some tell than that their them then there these they this those through want what when where which will with would your guide policy'.split(' '))
-  const words=s=>[...new Set((s.toLowerCase().match(/[a-z]{4,}/g)||[]).map(w=>w.replace(/(?:ing|ed|es|s)$/,'')))].filter(w=>!stop.has(w))
-  const said2=new Set(words(question))
+  // Only statements need support. Questions back to the student are judged below.
+  const statements=sentences.filter(s=>!s.endsWith('?')).join(' ')
   const overlap=p=>{
-    const own=words(text).filter(w=>!said2.has(w)),source=new Set(words(p.title+' '+p.heading+' '+p.text))
+    const own=words(statements).filter(w=>!asked1.has(w)),source=new Set(words(p.title+' '+p.heading+' '+p.text))
     return own.length?own.filter(w=>source.has(w)).length/own.length:0
   }
   const ranked=passages.map(p=>({p,score:overlap(p)})).sort((a,b)=>b.score-a.score)
   const best=ranked.find(r=>r.p.id===cited)??ranked[0]
+  const claimed=/\b(?:opened|created|filed|submitted|logged|raised)\b.{0,30}\bticket\b|\bticket\b.{0,30}\b(?:opened|created|filed|submitted|logged|raised)\b/i.test(text)
+  if(claimed)return result('unknown',decline,'unsupported',{reason:'The reply claimed a ticket that no tool created.'})
   if(/\[unknown\]/i.test(raw)||!text)return asked?result('clarify',asked.say,'clarify'):result('unknown',decline,'unsupported',{reason:'No passage or tool answers this question.'})
-  const questionOnly=/\?$/.test(text)&&text.length<200&&!foreign.length&&!/\b(?:dirhams?|mad|free|ready)\b/i.test(text)
+  const askingFor=/\b(?:order number|four[- ]digit|how many|colou?r or)\b/i.test(text)
+  const offering=sentences.length<4&&/\bticket\b/i.test(statements)&&/\?$/.test(text)
+  const questionOnly=(!statements||offering||askingFor&&sentences.length<3)&&text.length<200&&!foreign.length&&!/\b(?:dirhams?|mad|free)\b/i.test(text)
   if(asked)return result('clarify',questionOnly?text:asked.say,'clarify')
   if(photo?.available&&!foreign.length&&!cited){
     const seen=new Set(words(JSON.stringify(photo)))
@@ -104,7 +133,10 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
   }
   if(best&&(cited===best.p.id||best.score>=.6)&&best.score>=.45){
     const score=+best.score.toFixed(2)
-    if(!foreign.length)return {...result('policy',text,'cited',{score}),source:best.p}
+    if(!foreign.length){
+      const trimmed=trim(new Set(words(best.p.title+' '+best.p.heading+' '+best.p.text)))
+      return {...result('policy',text,'cited',{score,...(trimmed?{trimmed}:{})}),source:best.p}
+    }
     return {...result('policy','According to our '+best.p.title.toLowerCase()+', '+best.p.text[0].toLowerCase()+best.p.text.slice(1),'corrected',{score,reason:'Reply contained unverified numbers: '+foreign.join(', ')+'.'}),source:best.p}
   }
   if(questionOnly)return result('clarify',text,'clarify')
