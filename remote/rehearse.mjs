@@ -200,6 +200,13 @@ try{
       app.send({type:'placement',model,device,gpuMiB:Math.round(proc.size_vram/1048576),loadedMiB:Math.round(proc.size/1048576)})
       console.log(JSON.stringify({answer,firstMs:Math.round(first-start),totalMs,tokensPerSecond:Math.round(done.eval_count*1e10/done.eval_duration)/10,loadedMiB:Math.round(proc?.size/1048576),gpuMiB:Math.round(proc?.size_vram/1048576)}))
     }
+    if(presenting){
+      // The first desk question loads the long prompt, the encoder and n8n. Do that before the audience arrives.
+      const start=performance.now()
+      const r=await fetch(ui+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'rehearsal',temporary:true,campus:true,messages:[{role:'user',content:'What do I need to collect my order?'}]}),signal:AbortSignal.any([cancel.signal,AbortSignal.timeout(60000)])}).then(async r=>r.ok&&(await r.text()).includes('"service"')).catch(()=>false)
+      cancel.signal.throwIfAborted()
+      console.log(r?'Print desk warmed up in '+((performance.now()-start)/1000).toFixed(1)+' s.':'The print desk warm-up did not finish. The first answer may be slow.')
+    }
     app.send('ready')
     const offline=(url,opts)=>{assert.ok(url.startsWith('http://127.0.0.1:11434/api/'));return fetch(url.replace('http://127.0.0.1:11434',base),opts)}
     if(hosting&&process.argv.includes('--share')){
