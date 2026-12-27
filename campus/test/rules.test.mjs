@@ -150,3 +150,14 @@ test('spoken money, ink questions and free pages are understood',()=>{
   const steps=[{action:{tool:'desk_status'},observation:JSON.stringify({ok:true,input:{},output:{open:false},say:'The desk is closed right now.'})}]
   assert.equal(ground({question:'Are you open on Eid?',steps,output:'The desk is closed right now.'},numbers).kind,'unknown')
 })
+test('a guide answer always names its guide aloud, once',()=>{
+  const said=(question,id,output)=>check({question,passages:[passage(id)],output:output+' [source: '+id+']'}).answer
+  assert.equal(said('What do I need to collect my order?','collection2','Bring your student card and order number to counter two in the library.'),
+    'According to our Collection guide, bring your student card and order number to counter two in the library.')
+  assert.match(said('Half my pages are blank.','support1','That sounds frustrating. Bring the printout and receipt to counter two within two working days. Would you like me to open a ticket?'),
+    /^That sounds frustrating\. According to our Service policy, bring .+ days\. Would you like me to open a ticket\?$/)
+  assert.match(said('What if I miss a flashcard?','study1','Nomi schedules it again in ten minutes.'),/^According to our Study desk guide, Nomi schedules/)
+  assert.equal(said('Do I need my card?','collection2','Yes, bring your student card and order number to counter two.').match(/our Collection guide/g).length,1)
+  for(const wrong of ['According to our Collection guide, bring your student card and order number.','According to our pickup policy, bring your student card and order number.'])
+    assert.equal(said('What do I bring?','collection2',wrong),'According to our Collection guide, bring your student card and order number.')
+})

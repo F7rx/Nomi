@@ -129,6 +129,16 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
     const own=words(statements).filter(w=>!asked1.has(w)),source=new Set(words(p.title+' '+p.heading+' '+p.text))
     return own.length?own.filter(w=>source.has(w)).length/own.length:0
   }
+  // Students hear the source, so name the guide when the model forgot to.
+  const credit=p=>{
+    if(text.toLowerCase().includes(p.title.toLowerCase()))return text
+    if(/\baccording to (?:our|the) [^,.]{3,40},/i.test(text))return text.replace(/\b(according to) (?:our|the) [^,.]{3,40},/i,(m,start)=>start+' our '+p.title+',')
+    const known=new Set(words(p.heading+' '+p.text)),list=text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d"“])/u)
+    const at=list.findIndex(s=>!s.endsWith('?')&&!kindWord(s)&&!/^(?:yes|no|that['’]?s|i)\b/i.test(s)&&words(s).some(w=>known.has(w)))
+    if(at<0)return text+' That comes from our '+p.title+'.'
+    list[at]='According to our '+p.title+', '+(/^(?:Nomi|[A-Z]{2})/.test(list[at])?list[at]:list[at][0].toLowerCase()+list[at].slice(1))
+    return list.join(' ')
+  }
   const ranked=passages.map(p=>({p,score:overlap(p)})).sort((a,b)=>b.score-a.score)
   const best=ranked.find(r=>r.p.id===cited)??ranked[0]
   const claimed=/\b(?:opened|created|filed|submitted|logged|raised)\b.{0,30}\bticket\b|\bticket\b.{0,30}\b(?:opened|created|filed|submitted|logged|raised)\b/i.test(text)
@@ -146,7 +156,7 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
     const score=+best.score.toFixed(2)
     if(!foreign.length){
       const trimmed=trim(new Set(words(best.p.title+' '+best.p.heading+' '+best.p.text)))
-      return {...result('policy',text,'cited',{score,...(trimmed?{trimmed}:{})}),source:best.p}
+      return {...result('policy',credit(best.p),'cited',{score,...(trimmed?{trimmed}:{})}),source:best.p}
     }
     return {...result('policy','According to our '+best.p.title.toLowerCase()+', '+best.p.text[0].toLowerCase()+best.p.text.slice(1),'corrected',{score,reason:'Reply contained unverified numbers: '+foreign.join(', ')+'.'}),source:best.p}
   }
