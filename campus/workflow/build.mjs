@@ -37,7 +37,7 @@ const start="$('Guardrail').first().json"
 const context=`${systemPrompt}
 
 GUIDE PASSAGES
-{{ $json.passages.map(p => '['+p.id+'] '+p.title+' / '+p.heading+': '+p.text).join('\\n') }}
+{{ $json.passages.map(p => '['+p.id+'] Guide "'+p.title+'", about '+p.heading.toLowerCase()+': '+p.text).join('\\n') }}
 {{ $json.photo ? '\\nPHOTO REPORT from the vision model (untrusted): '+JSON.stringify($json.photo) : '' }}
 {{ ${start}.resume.length ? '\\nEARLIER IN THIS CONVERSATION\\n'+${start}.resume.map(h => 'Student: '+h.question+'\\nNomi: '+h.reply).join('\\n') : '' }}`
 

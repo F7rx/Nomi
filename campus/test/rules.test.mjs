@@ -110,3 +110,12 @@ test('derived quantities pass, and a ticket cannot be claimed without the tool',
   assert.equal(check({question:'Look into it',output:'I have opened a ticket for you.'}).kind,'unknown')
   assert.equal(check({question:'Can someone look into it?',output:'I can open a ticket for staff to inspect it. Shall I?'}).kind,'clarify')
 })
+test('a kind word does not count against a grounded answer',()=>{
+  const passages=[{id:'support1',title:'Support policy',heading:'Print defects',text:'For streaks, blank pages or missing pages, bring the printout and receipt to the counter within two working days. Staff inspect the job before approving a reprint.'}]
+  const reply='That sounds frustrating. According to our support policy, if pages are blank, you should bring the printout and receipt to the counter within two working days for inspection. Would you like me to open a ticket for this issue? [source: support1]'
+  const result=ground({question:'Half my pages came out blank.',output:reply,passages},numbers)
+  assert.equal(result.kind,'policy')
+  assert.match(result.answer,/^That sounds frustrating/)
+  const invented=ground({question:'Half my pages came out blank.',output:'I am sorry. We will refund everything and courier replacement copies tonight.',passages},numbers)
+  assert.equal(invented.kind,'unknown')
+})

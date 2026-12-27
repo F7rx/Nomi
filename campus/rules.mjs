@@ -112,8 +112,10 @@ export function ground({question='',output='',steps=[],passages=[],history=[],ph
     return result(kind,last.say,'corrected',{reason:wrong?'The reply contradicted the tool result.':foreign.length?'Reply contained unverified numbers: '+foreign.join(', ')+'.':'The model returned no usable text.'})
   }
 
-  // Only statements need support. Questions back to the student are judged below.
-  const statements=sentences.filter(s=>!s.endsWith('?')).join(' ')
+  // Only statements need support. Questions back to the student are judged below,
+  // and a short kind word claims nothing.
+  const kindWord=s=>s.length<60&&/^(?:oh no|(?:i['’]?m|i am) (?:so |very |really )?sorry|sorry|that sounds|i understand|no problem|of course|thanks?|thank you)\b/i.test(s)
+  const statements=sentences.filter(s=>!s.endsWith('?')&&!kindWord(s)).join(' ')
   const overlap=p=>{
     const own=words(statements).filter(w=>!asked1.has(w)),source=new Set(words(p.title+' '+p.heading+' '+p.text))
     return own.length?own.filter(w=>source.has(w)).length/own.length:0
