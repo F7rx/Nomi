@@ -54,15 +54,24 @@ test('cancellation, contact details, banking and empty responses never form vali
   await assert.rejects(call('backup',async url=>{seen.push(url);throw Error()},{signal:AbortSignal.abort()}))
   assert.ok(seen.every(s=>s.startsWith(origin)))
   for(const content of ['me@example.invalid','My bank details','My password','555-123-4567']){
-    assert.throws(()=>cloudInput({messages:[{content}]},false))
+    assert.throws(()=>cloudInput({messages:[{role:'user',content}]},false))
   }
   await assert.rejects(call('gemini',async()=>Response.json({steps:[]})))
 })
-test('the campus cloud prompt includes only guide excerpts, the question and safe quote slots',()=>{
-  const previous=[{question:'private note',reply:'private answer',quote:{ink:'mono',sides:60,other:'private'}}]
-  const content=JSON.stringify({question:'And in color?',previous,passages:[{id:'printing1'}]})
-  const packet=cloudInput({messages:[{content:'desk rules'},{content}]},true)
-  assert.deepEqual(JSON.parse(packet.input),{question:'And in color?',previous:[{quote:{sides:60,ink:'mono'}}],passages:[{id:'printing1'}]})
+test('a Gemini desk turn carries tools and keeps call signatures, but no photo or contact details',async()=>{
+  const tools=[{type:'function',function:{name:'quote_print',description:'Price',parameters:{type:'object'}}}]
+  const messages=[{role:'system',content:'desk rules'},{role:'user',content:'40 mono pages'}]
+  const requests=[]
+  const cloud=(content,tool_calls)=>async(url,o)=>{requests.push(JSON.parse(o.body));assert.ok(url.endsWith('/openai/chat/completions'));return Response.json({choices:[{message:{content,tool_calls}}]})}
+  const first=await reply({config,mode:'gemini',origin,signal,desk:true,body:{messages,tools},request:cloud(null,[{function:{name:'quote_print',arguments:'{"sides":40}'},extra_content:{google:{thought_signature:'sig'}}}])})
+  assert.deepEqual(first.message.tool_calls[0].function,{name:'quote_print',arguments:{sides:40}})
+  const last=await reply({config,mode:'gemini',origin,signal,desk:true,body:{messages:[...messages,first.message,{role:'tool',content:'{"total":20}'}],tools},request:cloud('20 dirhams.')})
+  assert.equal(last.message.content,'20 dirhams.')
+  const sent=requests[1].messages
+  assert.equal(sent[2].tool_calls[0].extra_content.google.thought_signature,'sig')
+  assert.equal(sent[3].tool_call_id,sent[2].tool_calls[0].id)
+  for(const extra of [{content:'Look',images:['abc']},{content:'me@example.invalid'}])
+    assert.throws(()=>cloudInput({messages:[...messages,{role:'user',...extra}]},true),/local/)
 })
 test('the app routes a selected local model, protects config and requires explicit cloud consent',async t=>{
   let forwarded

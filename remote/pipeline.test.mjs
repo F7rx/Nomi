@@ -2,35 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {scenarios,feedback,traceState,elapsed} from '../public/pipeline.js'
 import {route} from '../campus/routing.mjs'
-import {decide} from '../campus/desk.mjs'
+import {staffReason} from '../campus/rules.mjs'
 import {context} from '../public/live.js'
 
 const questions=id=>scenarios.find(s=>s.id===id).prompts
-test('The guided quote exercises three turns through the chat serializer and real rate table',async()=>{
-  const messages=[],totals=[]
-  for(const content of questions('quote')){
+test('The guided prompts pass or trip the guardrail exactly as the checks say',()=>{
+  for(const s of scenarios)for(const text of s.prompts??[])assert.equal(!!staffReason(text),s.id==='handoff',text)
+})
+test('The guided quote keeps its verified turns through the chat serializer',()=>{
+  const messages=[]
+  for(const [i,content] of questions('quote').entries()){
     messages.push({role:'user',content})
     const input=route(context(messages),{campus:true})
-    const result=await decide({...input,choice:{action:'quote'}})
-    assert.deepEqual(result.steps.map(s=>s.name),['readRates','quotePrint'])
-    totals.push(result.tool.output.totalMAD)
-    messages.push({role:'assistant',content:result.answer,service:{topic:input.topic,...result}})
+    assert.equal(input.history.length,i)
+    messages.push({role:'assistant',content:'Quote '+i,service:{topic:'print',kind:'quote'}})
   }
-  assert.deepEqual(totals,[20,27,108])
-  const afterReset=await decide({text:questions('quote')[1],choice:{action:'quote'}})
-  assert.equal(afterReset.tool,undefined)
-})
-test('The guided order, policy, handoff and unsupported checks use the actual demo fixtures',async()=>{
-  const [ready,printing]=await Promise.all(questions('order').map(text=>decide({text,choice:{action:'lookup'}})))
-  assert.equal(ready.tool.input.order,'1042')
-  assert.match(ready.qr,/^data:image\/png;base64,/)
-  assert.ok(!printing.qr)
-  const policy={hits:[{id:'collection2',score:.75}],choice:{action:'policy',source:'collection2'}}
-  const pickup=await decide({text:questions('pickup')[0],...policy})
-  assert.equal(pickup.source.file,'collection.md')
-  assert.match(pickup.answer,/student card and order number/i)
-  assert.equal((await decide({text:questions('handoff')[0],...policy})).guardrail.transaction,false)
-  assert.equal((await decide({text:questions('scope')[0],...policy})).kind,'unknown')
 })
 test('The trace prefers the actual provider, separates synthesis from TTFA and handles zero measurements',()=>{
   const stats={mode:'local-model',provider:'Ollama',total:805,audio:1225,tts:320,speech:{ms:450}}

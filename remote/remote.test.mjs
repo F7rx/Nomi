@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {readFileSync} from 'node:fs'
-import {bridge,remote} from './bridge.mjs'
+import {bridge,remote,toolList} from './bridge.mjs'
 import {command,execute} from './telegram.mjs'
 
 const key='a'.repeat(64),models=['qwen3:4b']
@@ -43,6 +43,12 @@ test('two loopback hops, scoped models, restricted endpoints and streaming',asyn
   const reader=r.body.getReader()
   try{assert.equal(Buffer.from((await reader.read()).value).toString(),'one\n')}finally{release()}
   assert.equal(Buffer.from((await reader.read()).value).toString(),'two\n')
+})
+test('tool definitions are checked and rebuilt field by field',()=>{
+  const tool={type:'function',function:{name:'quote_print',description:'Price',parameters:{type:'object'},url:'http://example.org'}}
+  assert.deepEqual(toolList([tool]),[{type:'function',function:{name:'quote_print',description:'Price',parameters:{type:'object'}}}])
+  assert.deepEqual(toolList(undefined),[])
+  for(const bad of [{},[{}],Array(9).fill(tool),[{type:'function',function:{name:'../x',description:'',parameters:{type:'object'}}}]])assert.equal(toolList(bad),null)
 })
 test('private fresh owner commands only',()=>{
   const message={date:1000,chat:{id:42,type:'private'},from:{id:42},text:'/ask hi'}

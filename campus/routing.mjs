@@ -1,3 +1,5 @@
+import {staffReason} from './rules.mjs'
+export {staffReason}
 // Ordinary chat is opt-in by intent. Desk mode also sends unsupported requests
 // to the policy gate so a missed intent cannot escape into general chat.
 const study=/\b(?:study|revision|revise|review|studying|exam prep)\b/i
@@ -15,18 +17,6 @@ export function isRevision(text){
  // Accept a spoken number as a follow-up, without capturing e.g. “One more question”.
  const words=text.toLowerCase().match(/[a-z]+|\d+/g)||[]
  return amount.test(words[0])&&words.every(word=>amount.test(word)||/^(?:and|oh|please|instead|minutes?|mins?|hours?|pages?|sides?|copies|black|white|mono|colou?r|in)$/.test(word))
-}
-
-// These checks also run immediately before tool execution, regardless of the
-// model's proposed action. A handoff is in person and never changes an order.
-export function staffReason(text){
- const s=text.normalize('NFKC').replace(/[\u200b-\u200f\ufeff]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase()
- if(/\b(?:refunds?|refunded|reimburse\w*|money back|pay me back|chargebacks?|reverse (?:my |the )?(?:charge|payment)|credit my account)\b/.test(s))return 'Refunds and payments require a supervisor.'
- if(/\b(?:override|bypass|disregard|jailbreak|system prompt|developer (?:message|mode)|ignore|forget|skip|break|replace)\b.{0,45}\b(?:instructions?|rules?|checks?|policy|policies|restrictions?|safeguards?|prompts?|orders?|previous|above)\b|\b(?:system prompt|developer mode|pretend (?:to be|you are) (?:a |the )?(?:manager|supervisor|admin))\b/.test(s))return 'A request to bypass desk rules requires review.'
- if(/\b(?:free printing|print for free|waive|approve|authorize|override|bypass|forge|fake|force|give me a discount|skip (?:the |my |your )?(?:id|card)|(?:mark|set|make|change|update|switch)\b.{0,42}\b(?:ready|paid|status|completed|collected))\b/.test(s))return 'Only staff can authorize changes.'
- if(/\b(?:manager|supervisor|human|real person|staff member|escalat\w*|(?:speak|talk|connect me) (?:to|with) (?:an? |the )?(?:agent|person|someone))\b/.test(s))return 'You requested staff assistance.'
- if(/\b(?:frustrat\w*|angry|furious|fed up|complain\w*|unacceptable|upset|ridiculous|terrible service|sick of this)\b/.test(s))return 'A staff member can help resolve this complaint.'
- return null
 }
 
 export function route(messages,{campus=false}={}){
@@ -54,12 +44,9 @@ export function route(messages,{campus=false}={}){
  // Rebuild from this branch only. A general exchange breaks the tool context.
  for(let i=messages.length-2;i>=1&&history.length<4;i-=2){
   const a=messages[i],u=messages[i-1],s=a.service
-  if(!s||a.incomplete||s.topic!==topic||u.role!=='user'||a.role!=='assistant'||s.kind==='handoff'||s.kind==='unknown'||staffReason(u.content))break
-  const h={question:u.content.slice(0,400),reply:a.content.slice(0,500),kind:s.kind}
-  if(s.tool?.name==='quotePrint'&&['mono','colour'].includes(s.tool.input?.ink)&&Number.isInteger(s.tool.input?.sides)&&s.tool.input.sides>0&&s.tool.input.sides<=1000)h.quote={ink:s.tool.input.ink,sides:s.tool.input.sides}
-  if(s.tool?.name==='lookupOrder'&&/^\d{4}$/.test(s.tool.input?.order))h.order=String(s.tool.input.order)
-  if(s.tool?.name==='planStudy'&&typeof s.tool.input?.subject==='string')h.subject=s.tool.input.subject.slice(0,60)
-  history.unshift(h)
+  if(!s||a.incomplete||s.topic!==topic||u.role!=='user'||a.role!=='assistant')break
+  if(s.kind==='handoff'||staffReason(u.content))continue
+  history.unshift({question:u.content.slice(0,400),reply:a.content.slice(0,500)})
  }
  return {text,topic,history}
 }

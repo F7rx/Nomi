@@ -30,8 +30,12 @@ const env={
  N8N_PERSONALIZATION_ENABLED:'false',
  N8N_COMMUNITY_PACKAGES_ENABLED:'false',
  N8N_LICENSE_AUTO_RENEW_ENABLED:'false',
- EXECUTIONS_DATA_SAVE_ON_SUCCESS:'none',
- EXECUTIONS_DATA_SAVE_ON_ERROR:'none',
+ // Keep a short local history so each run can be opened on the n8n canvas.
+ EXECUTIONS_DATA_SAVE_ON_SUCCESS:process.env.NOMI_N8N_HISTORY==='0'?'none':'all',
+ EXECUTIONS_DATA_SAVE_ON_ERROR:process.env.NOMI_N8N_HISTORY==='0'?'none':'all',
+ EXECUTIONS_DATA_PRUNE:'true',
+ EXECUTIONS_DATA_MAX_AGE:'24',
+ EXECUTIONS_DATA_PRUNE_MAX_COUNT:'50',
  GENERIC_TIMEZONE:'Africa/Casablanca',
  N8N_LOG_LEVEL:'info',
  N8N_UNVERIFIED_PACKAGES_ENABLED:'false',
@@ -47,12 +51,16 @@ export async function install(){
  mkdirSync(resolve('.runtime'),{recursive:true})
  const fingerprint=createHash('sha256').update(readFileSync(resolve('workflow.json'))).digest('hex')
  if(existsSync(resolve('.runtime/installed'))&&readFileSync(resolve('.runtime/installed'),'utf8')===fingerprint&&existsSync(resolve('.runtime/.n8n/database.sqlite')))return
- console.log('Importing and publishing Nomi student services in local n8n.')
+ console.log('Importing and publishing the print desk workflow in local n8n.')
+ // Points n8n's Ollama node at the loopback gateway. It holds no secret.
+ writeFileSync(resolve('.runtime/credentials.json'),JSON.stringify([{id:'NomiLocalModel01',name:'Nomi model gateway',type:'ollamaApi',data:{baseUrl:'http://127.0.0.1:13221/llm'}}]))
+ await command('import:credentials','--input=.runtime/credentials.json')
  await command('import:workflow','--input=workflow.json')
  await command('publish:workflow','--id=NomiCampusDesk01')
  await command('export:workflow','--id=NomiCampusDesk01','--output=.runtime/export.json')
  const [flow]=JSON.parse(readFileSync(resolve('.runtime/export.json')))
- if(!flow?.active||flow.nodes.length!==5)throw Error('Check workflow publication.')
+ const expected=JSON.parse(readFileSync(resolve('workflow.json'))).nodes.length
+ if(!flow?.active||flow.nodes.length!==expected)throw Error('Check workflow publication.')
  writeFileSync(resolve('.runtime/installed'),fingerprint)
 }
 export async function startFlow(children){
@@ -62,8 +70,11 @@ export async function startFlow(children){
  const n8n=spawn(process.execPath,['--require',resolve('Stop-Flow.cjs'),cli,'start'],{cwd,env,windowsHide:true,stdio:['ignore','pipe','pipe','ipc']})
  let output=''
  for(const stream of [n8n.stdout,n8n.stderr])stream.on('data',b=>{output=(output+b).slice(-7000)})
- console.log('Starting n8n on localhost. This workflow uses HTTP nodes only.')
+ console.log('Starting n8n on localhost. Editor: http://127.0.0.1:5689/workflow/NomiCampusDesk01')
  children.push(n8n)
+ n8n.once('exit',(code,signal)=>{
+  if(!n8n.expected)console.error('n8n stopped unexpectedly ('+(signal??code)+').\n'+output.slice(-1500))
+ })
  for(let i=0;i<180&&n8n.exitCode===null;i++){
    if(output.includes('Editor is now accessible')&&await alive()){await sleep(800);return}
    await sleep(500)
@@ -71,6 +82,3 @@ export async function startFlow(children){
  console.error(output.slice(-1200));throw Error('Dedicated n8n failed to start.')
 }
 if(import.meta.main)await install()
-
-
-

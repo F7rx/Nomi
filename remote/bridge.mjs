@@ -3,13 +3,19 @@ import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {timingSafeEqual} from 'node:crypto'
 
-// Only the desk planner's fixed schema is permitted through the bridge.
-// Client-supplied schemas or URLs are never forwarded.
-const planFormat={
-  type:'object',properties:{
-    action:{type:'string',enum:['policy','quote','lookup','staff','plan','unknown']},
-    source:{type:'string',maxLength:24}
-  },required:['action'],additionalProperties:false
+// Tool definitions are descriptions only. The bridge never executes a tool or
+// follows a URL. It checks shape and size, then forwards to the local model.
+export function toolList(tools){
+  if(tools===undefined)return []
+  if(!Array.isArray(tools)||tools.length>8||JSON.stringify(tools).length>12000)return null
+  const list=tools.map(t=>t?.type==='function'&&/^[a-z][a-z0-9_]{0,40}$/i.test(t.function?.name)&&typeof t.function.description==='string'&&t.function.parameters?.type==='object'?
+    {type:'function',function:{name:t.function.name,description:t.function.description,parameters:t.function.parameters}}:null)
+  return list.includes(null)?null:list
+}
+function validMessage(m){
+  return ['system','user','assistant','tool'].includes(m?.role)&&typeof m.content==='string'&&
+    (m.images===undefined||Array.isArray(m.images)&&m.images.every(i=>typeof i==='string'))&&
+    (m.tool_calls===undefined||m.role==='assistant'&&Array.isArray(m.tool_calls)&&m.tool_calls.length<=8&&m.tool_calls.every(c=>typeof c?.function?.name==='string'))
 }
 export function remote(url){
   const u=new URL(url)
@@ -47,8 +53,9 @@ export function bridge({desktop,origin,key,models,request=fetch}){
           if(!Array.isArray(data.input)||data.input.length>64||data.input.some(s=>typeof s!=='string'||s.length>3000))return fail(400)
           body=JSON.stringify({model:data.model,input:data.input})
         }else{
-          if(!Array.isArray(data.messages)||!data.messages.length||data.messages.some(m=>!['system','user','assistant'].includes(m?.role)||typeof m.content!=='string'||(m.images!==undefined&&(!Array.isArray(m.images)||m.images.some(i=>typeof i!=='string')))))return fail(400)
-          body=JSON.stringify({model:data.model,messages:data.messages.map(({role,content,images})=>({role,content,images})),stream:data.stream!==false,think:false,...(data.stream===false&&data.options?.num_predict===64?{format:planFormat}:{}),options:{...(desktop&&process.env.NOMI_CPU==='1'?{num_gpu:0}:{}),...(data.stream===false&&data.options?.num_predict===64?{temperature:0}:{}),num_ctx:4096,num_predict:[24,64,160,256,512].includes(data.options?.num_predict)?data.options.num_predict:1024}})
+          const tools=toolList(data.tools)
+          if(!tools||!Array.isArray(data.messages)||!data.messages.length||!data.messages.every(validMessage))return fail(400)
+          body=JSON.stringify({model:data.model,messages:data.messages.map(({role,content,images,tool_calls,tool_name,tool_call_id})=>({role,content,images,tool_calls,tool_name,tool_call_id})),...(tools.length?{tools}:{}),...(data.format==='json'?{format:'json'}:{}),stream:data.stream!==false,think:false,options:{...(desktop&&process.env.NOMI_CPU==='1'?{num_gpu:0}:{}),...(data.options?.temperature===0?{temperature:0}:{}),num_ctx:4096,num_predict:[24,64,160,256,512].includes(data.options?.num_predict)?data.options.num_predict:1024}})
         }
       }
       const headers={'Content-Type':'application/json'}

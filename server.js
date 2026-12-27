@@ -9,7 +9,11 @@ const kokoro=!!voiceRoute?.installed
 const services=classic&&['campus/weights/encoder/onnx/model_quantized.onnx','campus/workflow-engine/node_modules/n8n/bin/n8n','campus/service.mjs'].every(f=>existsSync(f))
 const route=services?(await import('./campus/routing.mjs')).route:null
 let workflow
-const student=()=>workflow??=import('./campus/service.mjs')
+const student=()=>workflow??=import('./campus/service.mjs').then(service=>{
+  // Also lets the published webhook answer on its own, for example from curl.
+  service.configure({origin:new URL(ollama).origin,model,vision,ticketFile:process.env.NOMI_DB===':memory:'?null:'data/tickets.json'})
+  return service
+})
 async function stopServices(){if(workflow)await (await workflow).closeServices()}
 let sockets
 if(process.send){
@@ -54,7 +58,7 @@ db.exec('CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, mess
 db.exec('CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL)')
 const records=()=>db.prepare('SELECT body FROM records').all().map(r=>JSON.parse(r.body))
 const ollama='http://127.0.0.1:'+Number(process.env.OLLAMA_PORT||11434)+'/api/'
-const vision=process.env.VISION_MODEL||model
+const vision=process.env.VISION_MODEL||(classic?null:model)
 const embed=process.env.EMBED_MODEL||'nomic-embed-text'
 const assets = {
   '/ack-af_heart.wav':'public/ack-af_heart.wav','/ack-af_bella.wav':'public/ack-af_bella.wav','/ack-am_michael.wav':'public/ack-am_michael.wav',
@@ -108,7 +112,7 @@ export const server = createServer(async (req,res)=>{
         res.setHeader('Content-Type',type)
         return res.end(readFileSync(assets[url]))
       }
-      if(url==='/config') return json(textOnly?{model,remote:process.env.OLLAMA_PORT==='11435'}:{model,models,hybrid,gemini:cloud?providers.gemini:null,speechModels,kokoro,voices:voiceRoute?.voices??[],...(services?{services:true}:{}),...(pcTest?{pcTest:true}:{}),vision:classic?null:vision,embed:classic?(services?'MiniLM':null):embed,remote:process.env.OLLAMA_PORT==='11435',warming,email:process.env.SCHOOL_EMAIL||'',clientId:process.env.MS_CLIENT_ID||''})
+      if(url==='/config') return json(textOnly?{model,remote:process.env.OLLAMA_PORT==='11435'}:{model,models,hybrid,gemini:cloud?providers.gemini:null,speechModels,kokoro,voices:voiceRoute?.voices??[],...(services?{services:true}:{}),...(pcTest?{pcTest:true}:{}),vision,embed:classic?(services?'MiniLM':null):embed,remote:process.env.OLLAMA_PORT==='11435',warming,email:process.env.SCHOOL_EMAIL||'',clientId:process.env.MS_CLIENT_ID||''})
       if(url==='/records')return json(records())
       if(url==='/health'){
         if(hybrid)return json({models:[],hybrid:true})
@@ -117,6 +121,7 @@ export const server = createServer(async (req,res)=>{
         const tags=await fetch(ollama+'tags',{signal:AbortSignal.timeout(textOnly||classic?8000:1400)}).then(r=>r.json()).catch(()=>null)
         return json({placement,models:tags?.models?.map(m=>m.name)??null,ram:totalmem(),free:freemem(),rss:process.memoryUsage().rss,uptime:process.uptime(),db:db.prepare('SELECT count(*) AS n FROM chats').get().n})
       }
+      if(services&&url==='/tickets')return json((await student()).tickets.list().map(({session,...t})=>t))
       if(url==='/chats') return json(db.prepare('SELECT * FROM chats ORDER BY updated DESC').all().map(c=>({...c,messages:JSON.parse(c.messages)})))
     }
     if(services&&req.method==='POST'&&url==='/transcribe'&&req.headers['content-type']==='application/octet-stream'){
@@ -145,6 +150,10 @@ export const server = createServer(async (req,res)=>{
         try{await (await student()).ready();return json({ready:true})}
         catch{return json({ready:false},503)}
       }
+      if(services&&url==='/tickets/resolve'){
+        const done=(await student()).tickets.resolve(JSON.parse(raw).id)
+        return json({},done?200:404)
+      }
       const {id,title,messages,record,image,temporary,input,excerpts,spoken,readAloud,replyLanguage,campus=false,engine={},cloudConfirmed}=JSON.parse(raw)
       if(pcTest&&url==='/simulate-offline'){
         simulateUntil=Date.now()+15000
@@ -153,7 +162,7 @@ export const server = createServer(async (req,res)=>{
       if(pcTest&&url==='/generate'&&id!=='rehearsal'&&Date.now()<simulateUntil)return json({},503)
       if(classic&&url==='/generate'){
         if(warming&&id!=='rehearsal'&&engine.mode!=='gemini')return json({},503)
-        if(image||!Array.isArray(messages)||!messages.length)return json({},400)
+        if(image&&(!vision||typeof image!=='string'||image.length>4000000)||!Array.isArray(messages)||!messages.length)return json({},400)
       }
       if(textOnly){
         if(url!=='/generate')return json({},404)
@@ -219,14 +228,14 @@ export const server = createServer(async (req,res)=>{
           db.prepare('UPDATE chats SET title=? WHERE id=? AND title=?').run(title,id,JSON.parse(raw).title)
           return json({title})
         }
-        const request=services&&!image&&!excerpts?.length&&route(messages,{campus:campus===true})
+        const request=services&&(!image||campus)&&!excerpts?.length&&route(messages,{campus:campus===true})
         if(campus&&!request)return json({error:'Use a short campus question'},400)
         const generate=(body,signal)=>modelReply({config:providers,mode,origin:new URL(ollama).origin,body,signal,desk:!!request})
         if(request){
           res.setHeader('Content-Type','application/x-ndjson')
           res.write(JSON.stringify({stage:'Checking student services'})+'\n')
           try{
-            const result=await (await student()).run(request,new URL(ollama).origin,selected,controller.signal,generate)
+            const result=await (await student()).run(request,{model:selected,signal:controller.signal,chat:generate,id,photo:image})
             if(!res.destroyed)res.end(JSON.stringify(result)+'\n')
           }catch{
             if(!res.destroyed)res.end(JSON.stringify({error:'services'})+'\n')
