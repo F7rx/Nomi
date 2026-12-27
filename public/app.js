@@ -25,7 +25,7 @@ function render(root=document){
 const dialog=$('dialog'), input=$('textarea'), log=$('#log'), action=$('#action')
 const prefs=Object.create(null)
 const stored=window.localStorage
-for(const k of ['theme','language','volume','rate','voiceName'])Object.defineProperty(prefs,k,{get:()=>stored[k],set:v=>{stored[k]=v}})
+for(const k of ['theme','effects','language','volume','rate','voiceName'])Object.defineProperty(prefs,k,{get:()=>stored[k],set:v=>{stored[k]=v}})
 const mobile=()=>matchMedia('(max-width:800px)').matches
 let chats=[], current, busy, attachment='', timer, listening, speaking, voice=false
 let interruptVoiceChat=false,replyMic=null
@@ -66,6 +66,7 @@ if(config.kokoro){
 }
 const present=window.location.pathname==='/present'
 document.body.classList.toggle('present',present)
+document.body.classList.toggle('calm',prefs.effects==='off')
 const connection=$('#connection')
 let offline=false,checking=false,nextCheck
 async function checkLink(){
@@ -155,9 +156,18 @@ function theme(){
   render()
 }
 $('#theme').onclick=()=>{
-  prefs.theme=prefs.theme==='light'?'dark':'light'
-  theme()
-  if(reduceMotion.matches&&phase)drawVoice(performance.now())
+  const swap=()=>{
+    prefs.theme=prefs.theme==='light'?'dark':'light'
+    theme()
+    if(reduceMotion.matches&&phase)drawVoice(performance.now())
+  }
+  if(!document.startViewTransition||reduceMotion.matches||prefs.effects==='off')return swap()
+  // The new theme spreads from the switch.
+  const {left,top,width,height}=$('#theme').getBoundingClientRect()
+  const x=left+width/2,y=top+height/2,reach=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))
+  document.startViewTransition(swap).ready.then(()=>document.documentElement.animate(
+    {clipPath:['circle(0 at '+x+'px '+y+'px)','circle('+reach+'px at '+x+'px '+y+'px)']},
+    {duration:560,easing:'cubic-bezier(.4,.1,.2,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{})
 }
 theme()
 // The same voice graphic follows the interaction from the welcome view into the chat.
@@ -283,9 +293,9 @@ function drawVoice(now){
   const light=document.body.classList.contains('light')
   const colors=light?['#000000','#404040','#676767']:['#ffffff','#d7d7d7','#b2b2b2']
   const accent=think?colors[1]:colors[0]
-  pen.setTransform(d,0,0,d,half,h/2)
+  pen.setTransform(d,0,0,d,half*d,h*d/2)
   if(talk)return drawPlayback(pen,{half,h,r,t,energy,light})
-  const glow=pen.createRadialGradient(0,0,r*.24,0,0,r*2.7)
+  const glow=pen.createRadialGradient(0,0,r*.24,0,0,Math.min(r*2.7,h/2))
   glow.addColorStop(0,accent+'57');glow.addColorStop(.55,colors[1]+'19');glow.addColorStop(1,colors[1]+'00')
   pen.clearRect(-half,-h/2,w,h)
   pen.fillStyle=glow
@@ -410,10 +420,18 @@ async function refresh(){
   chats=saved
   recentChats()
 }
+function effectsOption(){
+  option(prefs.effects==='off'?'Turn on animated effects':'Turn off animated effects',()=>{
+    prefs.effects=prefs.effects==='off'?'on':'off'
+    document.body.classList.toggle('calm',prefs.effects==='off')
+  },'sparkles')
+}
 function options(c){
   if(!c)return notice('This chat is no longer available.')
   if(busy && current.id===c.id)return notice('Stop the reply before editing this chat.')
   modal('Chat options')
+  // Presentation mode has no sidebar, so Settings is out of reach there.
+  if(present)effectsOption()
   if(c.branch&&!c.temporary){
     option('Discard branch draft',()=>{
       modal('Discard this branch?')
@@ -1417,6 +1435,7 @@ window.addEventListener('pagehide',wake.disable)
 $('#settings').onclick=()=>{
   modal('Settings')
   option('Switch theme',$('#theme').onclick,'sun-moon')
+  effectsOption()
   option('Choose model',$('#model').onclick,'cpu')
   option('Voice preferences',voiceSettings,'audio-lines')
   if(!present&&!current.temporary&&!campus&&engine.mode==='local')option('Personal memory',desk.memory,'brain')

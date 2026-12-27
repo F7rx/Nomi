@@ -69,6 +69,23 @@ export function traceState({service,stats={},pending,error}={}){
     audio:get('audio'),total:get('total')}
 }
 
+// The steps this reply really used, in workflow order. Null means nothing ran yet.
+export function flowState({service:s,stats={},pending}={}){
+  if(!s)return pending?{wait:true,nodes:['Guard','Guides','Agent','Tools','Check'].map(name=>({name,on:false}))}:null
+  const m=s.metrics??{},policy=String(s.provider).toLowerCase()==='rules'
+  const nodes=[
+    {name:'Voice in',icon:'mic',on:measured(stats.speech?.ms??m.stt??stats.stt)},
+    {name:'Guard',icon:'shield',on:s.guardrail?'stop':true},
+    ...(measured(m.vision)?[{name:'Photo',icon:'scan-search',on:true}]:[]),
+    {name:'Guides',icon:'book-open',on:!policy&&measured(m.rag)},
+    {name:'Agent',icon:'cpu',on:!policy&&measured(m.llm)},
+    {name:'Tools',icon:'wrench',on:!!(s.steps?.length||s.tool)},
+    {name:'Check',icon:'shield-check',on:!!s.grounding&&s.grounding.status!=='handoff'},
+    {name:'Voice out',icon:'audio-lines',on:measured(m.audio??stats.audio)}
+  ]
+  return {wait:false,nodes}
+}
+
 const add=(parent,tag,text='',style='')=>{
   const el=document.createElement(tag)
   if(style)el.className=style
@@ -301,7 +318,7 @@ function drawTests(panel,results,selected,draft,startGuide,saveChanges,storageAv
   return actions
 }
 
-function drawTrace(panel,turn){
+function drawTrace(panel,turn,replay=true){
   const {service:s,stats={},pending,error}=turn
   const trace=traceState(turn)
   const intro=add(panel,'div','','pipe-route')
@@ -314,6 +331,22 @@ function drawTrace(panel,turn){
   else if(!s&&!pending&&!measured(trace.total)&&!measured(trace.first)){
     add(panel,'p','Ask a Campus desk question to inspect the n8n workflow, sources and tools. Timings appear as each measurement arrives.')
   }else if(!s&&!pending&&measured(trace.total))add(panel,'p','This reply has no Campus desk trace. Use a guided test to run the print workflow.')
+
+  const flow=flowState(turn)
+  if(flow){
+    const strip=add(panel,'div','','pipe-flow '+(flow.wait?'wait':replay?'play':''))
+    strip.setAttribute('role','img')
+    const used=flow.nodes.filter(n=>n.on).map(n=>n.name)
+    strip.setAttribute('aria-label',flow.wait?'Workflow running':'Steps used: '+used.join(', '))
+    flow.nodes.forEach(({name,on,icon:symbol},i)=>{
+      const node=add(strip,'div','','pipe-node')
+      node.style.setProperty('--i',i)
+      if(on)node.dataset.on=on
+      const dot=add(node,'b')
+      if(symbol)icon(dot,symbol)
+      add(node,'span',name)
+    })
+  }
 
   const numbers=add(panel,'div','','pipe-times')
   function number(label,value){
@@ -463,17 +496,19 @@ export function createPipeline({prompt,reset,icons,modal,prepare,canGuide,ticket
     return storageAvailable
   }
   const guide=createGuide({results,selected,icons,save,open,reset,prompt,canGuide})
-  let turn={},root,trace,tab
+  let turn={},root,trace,tab,drawn
   function close(){if(root?.isConnected&&dialog.open)dialog.close()}
   function update(next={}){
     turn=next
-    if(!root?.isConnected||!dialog.open)return
+    if(!root?.isConnected||!dialog.open){drawn=null;return}
     // Preserve the inspected section and keyboard focus when audio arrives after the reply.
     const previous=new Map([...trace.querySelectorAll('details')].map(d=>[d.dataset.fold,d.open]))
     const focus=document.activeElement?.closest('details')?.dataset.fold
     const scroll=trace.scrollTop
     trace.replaceChildren()
-    drawTrace(trace,turn)
+    // Late audio timings redraw this page. Animate the route once per reply.
+    drawTrace(trace,turn,drawn!==turn.service)
+    drawn=turn.service
     for(const d of trace.querySelectorAll('details')){
       if(previous.has(d.dataset.fold))d.open=previous.get(d.dataset.fold)
       if(focus===d.dataset.fold)d.querySelector('summary').focus({preventScroll:true})
@@ -483,6 +518,7 @@ export function createPipeline({prompt,reset,icons,modal,prepare,canGuide,ticket
   }
   function open(view,showResults=false){
     modal('Campus desk')
+    drawn=null
     root=add(dialog,'div','','pipe-desk')
     const tabs=add(root,'div','','pipe-tabs')
     tabs.setAttribute('role','tablist')

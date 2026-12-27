@@ -84,7 +84,7 @@ assets['/samples/damaged-print.jpg']='samples/damaged-print.jpg'
 for(const sample of ['pickup','quote','revise','order','refund']){
   assets['/samples/'+sample+'.wav']='samples/'+sample+'.wav'
 }
-for(const file of ['student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js']){
+for(const file of ['student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
   assets['/'+file]='public/'+file
 }
 if(pcTest)assets['/test']='public/test.html'

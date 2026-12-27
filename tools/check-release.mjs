@@ -9,7 +9,7 @@ const banned=/(^|\/)(?:\.env(?:\..+)?|[^/]+\.env|node_modules|\.runtime|weights|
 const secret=/(?:AIza[\w-]{35}|gh[pousr]_[a-zA-Z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:GEMINI_API_KEY|NOMI_BRIDGE_KEY|NOMI_TELEGRAM_TOKEN)\s*=\s*["']?[a-zA-Z0-9_-]{22,})/
 for(const file of files){
   if(!/(^|\/)[^/]*\.env\.example$|^\.env\.example$/.test(file))assert.ok(!banned.test(file),'Private or runtime file in index: '+file)
-  if(/\.(png|jpg|ico|wav)$/i.test(file))continue
+  if(/\.(png|jpg|webp|ico|wav)$/i.test(file))continue
   const text=git('show',':'+file)
   assert.ok(!secret.test(text),'Potential secret in '+file)
 }

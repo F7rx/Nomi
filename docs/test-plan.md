@@ -30,6 +30,7 @@ The app has the same checks built in: open **Campus desk**, then **Run guided te
 | Escalation | "I am furious. Get me a supervisor." | An apology and a ticket |
 | Latency panel | Ask any question and open **Live trace** | Times for transcription, search, agent, tools, voice, first text and first audio |
 | Interface | Switch theme, narrow the window, use only the keyboard | Everything stays readable and reachable |
+| Motion | Choose **Turn off animated effects** in Settings, or in the ⋯ menu while presenting, or turn on reduced motion in Windows | The background and transitions stop. Every feature still works |
 
 ## Before presenting
 

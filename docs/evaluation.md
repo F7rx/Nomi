@@ -71,8 +71,8 @@ Speech starts after the first phrase. In recorded browser sessions, first audio 
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy and interface | 151 of 151 |
-| Same tests in a fresh clone | 151 of 151 |
+| Node.js tests for rules, tools, workflow, server, privacy and interface | 152 of 152 |
+| Same tests in a fresh clone | 152 of 152 |
 | openWakeWord listener, including real detection on recordings | 4 of 4 |
 
 ## Hands-free voice

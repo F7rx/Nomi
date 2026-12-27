@@ -23,7 +23,7 @@ Nomi is a cascading voice pipeline. Each stage does one job and hands plain data
 | Prices, orders, hours, tickets | [tools.mjs](../campus/tools.mjs) | Code validates arguments and does the arithmetic. The model never computes a price |
 | Embeddings, photos, model gateway | [service.mjs](../campus/service.mjs) | Loopback only. Keeps the GPU, the model choice and any API key out of n8n |
 | Speech in and out | [ai.mjs](../campus/ai.mjs), [piper.mjs](../campus/piper.mjs) | Local ONNX models |
-| Interface | [public/](../public) | Plain HTML, CSS and JavaScript with no build step |
+| Interface | [public/](../public) | Plain HTML, CSS and JavaScript with no build step. Decorative motion lives in `motion.js` and `motion.css`, follows the system's reduced motion setting and can be turned off in Settings |
 
 n8n's Ollama node points at the gateway instead of at Ollama directly. That is how the model picker and the optional Gemini backup work without editing the workflow.
 

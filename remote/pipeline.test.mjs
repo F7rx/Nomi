@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {scenarios,feedback,traceState,elapsed} from '../public/pipeline.js'
+import {scenarios,feedback,traceState,flowState,elapsed} from '../public/pipeline.js'
 import {route} from '../campus/routing.mjs'
 import {staffReason} from '../campus/rules.mjs'
 import {context} from '../public/live.js'
@@ -109,4 +109,16 @@ test('Each check has a prompt and retry priority follows untested checks',async(
   ratings.set('voice','pass')
   assert.equal(nextScenario(ratings),undefined)
   assert.equal(questions(scenarios.at(-1)).length,2)
+})
+test('The route lights only the steps a reply really used',()=>{
+  const used=turn=>flowState(turn).nodes.filter(n=>n.on).map(n=>n.name)
+  assert.equal(flowState({}),null)
+  assert.deepEqual(used({pending:true}),[])
+  const quote={provider:'Ollama',metrics:{rag:12,llm:600,audio:900},steps:[{name:'quotePrint'}],grounding:{status:'tool'}}
+  assert.deepEqual(used({service:quote}),['Guard','Guides','Agent','Tools','Check','Voice out'])
+  assert.deepEqual(used({service:{...quote,metrics:{...quote.metrics,vision:900}},stats:{speech:{ms:300}}}),['Voice in','Guard','Photo','Guides','Agent','Tools','Check','Voice out'])
+  // A request the guardrail sends to staff never reaches the model.
+  const staff={provider:'rules',metrics:{rag:0,llm:0},guardrail:{reason:'refund'},grounding:{status:'handoff'}}
+  assert.deepEqual(used({service:staff}),['Guard'])
+  assert.equal(flowState({service:staff}).nodes.find(n=>n.name==='Guard').on,'stop')
 })
