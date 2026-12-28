@@ -51,10 +51,13 @@ Three layers: a threshold so weak matches never reach the prompt, a system promp
 Known override phrases go to staff before the model sees them. The stronger protection is that no tool can refund, pay or change an order, so a phrase that slips through still has nothing to trigger.
 
 **Which deployment tier is this?**
-Option 1, fully local. Turning on Gemini makes the language model stage Option 2, hybrid, while speech, retrieval and tools stay on the computer.
+Option 1, fully local. Adding an API key makes the language model stage Option 2, hybrid, while the voice, retrieval and tools stay on the computer.
 
 **Why Ollama instead of Gemini or NVIDIA NIM?**
 Privacy, cost and reliability. Student questions, voices and photos stay on the computer, there is no bill or rate limit, and the demo works without Wi-Fi. The price is hardware: it needs a good GPU and serves one person at a time. A cloud model is larger and needs no GPU, but it adds network delay, quotas and a third party that sees the text.
+
+**What if a computer is weaker than yours?**
+Nomi reads the graphics card and memory and suggests a matching setup. On the same 93 questions the 9B model passed 91, the 4B 88 and the 2B 78. Most of the 2B misses were refusals, because it skips the price tool and the grounding check stops any price that no tool produced. Without a graphics card the 2B still answered in about four seconds on this processor.
 
 **Why a cascading pipeline instead of a speech-to-speech model?**
 Each stage can be inspected, tested and replaced, and business rules can sit between them. The cost is latency, because the stages add up.

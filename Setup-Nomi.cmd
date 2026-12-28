@@ -13,7 +13,7 @@ node models.mjs || goto suberror
 node automation.mjs || goto suberror
 popd
 call npm.cmd test || goto error
-echo Setup complete. Run "ollama pull qwen3.5:9b" if you have no local model yet, then open "Start Nomi.cmd".
+echo Setup complete. Open "Start Nomi.cmd". If you have no model yet, Nomi suggests one that fits this PC.
 pause
 exit /b 0
 :nodeError

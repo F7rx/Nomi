@@ -3,6 +3,7 @@ import {languages,replyLocale,voiceCommand,speechStream,metrics,context} from '.
 import {whisperTurn,watchReply,wakeLoop,pack,practiceWake,pauseRequest} from './wake.js'
 import {localRecognizer,localVoices} from './local-voice.js'
 import {studio} from './studio.js'
+import {cloudFailure} from './hub.js'
 import {createPipeline} from './pipeline.js'
 import {audioDesk,speechInput} from './audio-desk.js'
 import {marked} from '/marked.js'
@@ -68,7 +69,7 @@ const present=window.location.pathname==='/present'
 document.body.classList.toggle('present',present)
 document.body.classList.toggle('calm',prefs.effects==='off')
 const connection=$('#connection')
-let offline=false,checking=false,nextCheck
+let offline=false,needsModel=false,checking=false,nextCheck
 async function checkLink(){
   if(checking)return
   clearTimeout(nextCheck)
@@ -86,13 +87,15 @@ async function checkLink(){
     warming=!!h.warming
     update()
   }
-  offline=!h?.warming&&(!h||(!config.hybrid&&!h?.models?.includes(engine.model)))
-  connection.dataset.state=offline?'offline':h?.warming?'warming':'online'
-  connection.textContent=offline?'Offline · Retry':h?.warming?'Warming up':(config.hybrid?'Server':config.remote?'Desktop':'Local')+' · '+elapsed+' ms'
+  needsModel=!!h?.setup
+  if(h&&config.hub&&'model' in h&&h.model!==engine.model)studioPanel.sync()
+  offline=!h?.warming&&(!h||(!config.hybrid&&!needsModel&&!h?.models?.includes(engine.model)))
+  connection.dataset.state=offline?'offline':h?.warming?'warming':needsModel&&!cloudOnly()?'warming':'online'
+  connection.textContent=offline?'Offline · Retry':h?.warming?'Warming up':needsModel&&!cloudOnly()?'No model yet':(cloudOnly()?'Cloud':config.hybrid?'Server':config.remote?'Desktop':'Local')+' · '+elapsed+' ms'
   $('#model').dataset.connection=connection.dataset.state
   connection.title=offline?'Check the model connection again':'Model check took '+elapsed+' ms. Click to refresh.'
   if(wasOffline!==offline){
-    if(offline&&engine.mode==='local'){wake.disable();stop(false)}
+    if(offline&&!cloudOnly()){wake.disable();stop(false)}
     if(!offline)watchPower()
     update()
     if(!offline)notice(hasDraft()?'Reconnected. Your draft is ready to send.':'Model reconnected.')
@@ -572,7 +575,7 @@ function editPrompt(prompt){
 }
 function retryReply(index){
   if(busy||hasDraft())return notice('Finish your current draft or reply first.')
-  if(engine.mode==='local'&&(offline||warming)){checkLink();return notice('Wait for the model to be ready.')}
+  if(!cloudOnly()&&(offline||warming)){checkLink();return notice('Wait for the model to be ready.')}
   const prompt=current.messages[index-1]
   if(!prompt)return
   branch(current,index-1,()=>{
@@ -677,7 +680,7 @@ function update(){
   wake.sync()
   input.style.height='auto'
   input.style.height=input.scrollHeight+'px'
-  const loading=warming&&engine.mode!=='gemini'
+  const loading=warming&&!cloudOnly()
   action.disabled=!!readingFile&&!busy&&!listening&&!speaking
   document.body.classList.toggle('generating',!!busy)
   document.body.classList.toggle('reading',!!speaking?.started&&!speaking.waitingForTranscript)
@@ -697,8 +700,9 @@ function update(){
   document.body.classList.toggle('dictating',!!listening)
   $('#mic').classList.toggle('active',!!(listening||replyMic))
   const name=engine.model==='nomi-qwen3.5:9b'?'Nomi 9B':engine.model
-  $('#model span').textContent=engine.mode==='gemini'?'Gemini':name+(engine.mode==='backup'?' + Gemini':'')
-  $('#model').title='Models & voice · '+(engine.mode==='gemini'?config.gemini:engine.model)
+  const service=config.providers?.find(p=>p.id===engine.provider)?.name||'Cloud'
+  $('#model span').textContent=cloudOnly()?service+' · '+(engine.cloudModel||'').split('/').at(-1):!name?'Choose a model':name+(engine.mode==='backup'?' + '+service:'')
+  $('#model').title='Models · '+(cloudOnly()?engine.cloudModel:name||'None yet')
 }
 input.oninput=update
 input.onkeydown=e=>{
@@ -793,7 +797,8 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   const question=input.value.trim()||(image?campus?'What is wrong with this print?':'Explain this image.':attachment?'Summarize this document.':'')
   const text=question+attachment
   if(!text)return
-  if(image&&engine.mode!=='local')return notice('Choose the local model to analyze an image.')
+  if(image&&engine.mode!=='local')return notice('Photos stay on this computer. Choose a local model to send one.')
+  if(needsModel&&!cloudOnly()){studioPanel.open('setups');return notice('Choose a model first. Your draft is safe.')}
   const memory=!present&&!attachment&&!image&&memoryRequest(text)
   if(memory){
     if(current.temporary||campus||engine.mode!=='local')return notice('Personal memory is available in a normal local chat. Nothing was stored.')
@@ -809,18 +814,19 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   if(!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
   if(campus&&(attachment||text.length>400))return notice('Ask the print desk a question under 400 characters. You can attach one photo.')
   if(engine.mode!=='local'){
-    if(handsFree||attachment||image)return notice('Choose Local only for hands-free chat or documents.')
+    if(attachment||image||handsFree&&!studioPanel.consent)return notice('Choose a local model for hands-free chat or documents.')
+    if(studioPanel.consent)confirmed=true
     if(!confirmed){
-      if(text.length>1200)return notice('Shorten the question or use Local only.')
+      if(text.length>1200)return notice('Shorten the question or use a local model.')
       return studioPanel.confirm(text,()=>{if(input.value.trim()===text)send(auto,handsFree,stt,true)})
     }
   }
-  if(offline&&engine.mode==='local'){checkLink();return notice('Model offline. Draft kept. Send again after reconnecting.')}
-  if(warming&&engine.mode!=='gemini')return notice('The model is loading. Your draft is safe.')
+  if(offline&&!cloudOnly()){checkLink();return notice('Model offline. Draft kept. Send again after reconnecting.')}
+  if(warming&&!cloudOnly())return notice('The model is loading. Your draft is safe.')
   stop()
   const shot=image.split(',')[1]
   const started=performance.now()
-  let showFirstAudio,serviceError=false
+  let showFirstAudio,serviceError=false,cloudError
   stt??=voiceDesk.details?.ms
   const stats={mode:shot?config.vision:engine.model,stt,speech:voiceDesk.details,provider:'Ollama',model:engine.model}
   pipeline.update({pending:true,stats})
@@ -887,6 +893,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   function consume(line){
     const part=JSON.parse(line)
     if(part.stage){out.textContent=part.stage+'…';out.className='checking';out.removeAttribute('aria-label');return}
+    if(part.error==='cloud')cloudError=part.status
     if(part.error){serviceError=part.error==='services';throw Error()}
     if(part.provider||part.service?.provider){
       const meta=part.service||part
@@ -906,7 +913,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   try{
     if(!c.temporary){await api('save',c);await refresh()}
     const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,replyLanguage,spoken:auto,readAloud:!!audio,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
-    if(!res.ok)throw Error()
+    if(!res.ok){const why=await res.json().catch(()=>({}));if(why.error==='cloud')cloudError=why.status;throw Error()}
     let buffer=''
     for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
       const lines=(buffer+chunk).split('\n')
@@ -916,7 +923,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     if(buffer)consume(buffer)
     if(!answer.content||!stats.done)throw Error()
   }catch{
-    if(!task.signal.aborted){answer.incomplete=true;checkLink();out.classList.remove('checking');append(engine.mode!=='local'?'No verified response. Use fictional data, check Gemini settings or switch to Local only, then retry.':serviceError?'Student services could not verify this answer. Check Tools → Student services, then retry.':' Request interrupted. Retry when connected.')}
+    if(!task.signal.aborted){answer.incomplete=true;checkLink();out.classList.remove('checking');append(engine.mode!=='local'?cloudFailure(cloudError):serviceError?'Student services could not verify this answer. Check Tools → Student services, then retry.':' Request interrupted. Retry when connected.')}
   }finally{
     if(!answer.content)append('Stopped.')
     if(task.signal.aborted||stats.limited)answer.incomplete=true
@@ -927,7 +934,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
       lastStats={...stats}
       pipeline.update({service:answer.service??null,stats,error:!!answer.incomplete})
       $('#pipeline').classList.toggle('ready',!!answer.service)
-      if(stats.provider==='Gemini')el('small','Gemini · '+stats.model+(stats.fallback?' · Backup used':''),out.parentElement).className='provider-mark'
+      if(!['Ollama','rules'].includes(stats.provider))el('small',stats.provider+' · '+stats.model+(stats.fallback?' · Backup used':''),out.parentElement).className='provider-mark'
       $('#metrics').textContent=answer.incomplete?'Incomplete reply':metrics(lastStats)
     }
     c.messages.push(answer)
@@ -1125,13 +1132,13 @@ async function listen(auto,file){
   wake.disable()
   stop()
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
-  const source=speechInput(config.speechModels,voiceDesk.model,present?'en-US':prefs.language)
+  const source={...speechInput(config.speechModels,voiceDesk.model,present?'en-US':prefs.language),...(studioPanel.ear&&config.providers.some(p=>p.id===studioPanel.ear)?{provider:studioPanel.ear}:{})}
   const useWhisper=student&&source.model&&window.AudioContext&&(file||navigator.mediaDevices?.getUserMedia)
   if(file&&!useWhisper)return notice('Local transcription is unavailable. Check Whisper setup.')
   if(!Recognition&&!useWhisper)return notice('Speech recognition unavailable. Try Chrome or Edge.')
   if(!voice&&!file&&!studioPanel.external){
     modal('Enable local voice?')
-    el('p',(useWhisper?'Dictation uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
+    el('p',(source.provider?'Your recordings are sent to '+config.providers.find(p=>p.id===source.provider).name+'. Pause to finish speaking. ':useWhisper?'Dictation uses local Whisper. Pause to finish speaking. ':'Dictation uses an installed on-device speech pack. ')+'The microphone fills the draft. Voice chat sends your question and reads the reply aloud. Press Escape to interrupt.',dialog)
     if(useWhisper)interruptOption()
     option('Enable for this tab',()=>{voice=true;listen(auto)},'mic')
     return
@@ -1422,7 +1429,7 @@ function wakeSettings(){
   check()
 }
 wakeButton.onclick=()=>{
-  if(engine.mode!=='local')return notice('Choose Local only to use hands-free voice.')
+  if(engine.mode!=='local')return notice('Choose a local model to use hands-free voice.')
   if(!wake.enabled)return wakeSettings()
   wake.disable()
   silence()
@@ -1436,7 +1443,7 @@ $('#settings').onclick=()=>{
   modal('Settings')
   option('Switch theme',$('#theme').onclick,'sun-moon')
   effectsOption()
-  option('Choose model',$('#model').onclick,'cpu')
+  option('Models & API keys',$('#model').onclick,'cpu')
   option('Voice preferences',voiceSettings,'audio-lines')
   if(!present&&!current.temporary&&!campus&&engine.mode==='local')option('Personal memory',desk.memory,'brain')
   option('Keyboard shortcuts',shortcuts,'keyboard')
@@ -1641,10 +1648,17 @@ const voiceDesk=audioDesk({config,input,update,notice,onUpload:file=>listen(fals
 const studioPanel=studio({
   config,prefs,voiceDesk,availableVoices,playbackLanguage,modal,dialog,button,el,render,notice,update,
   preview:text=>speak(text),preferences:voiceSettings,
-  onChange(){wake.disable();update();checkLink()},
+  onChange(){wake.disable();update();checkLink()},onConfig:showVision,
   readAloud:{get:()=>!muted,set:setReadAloud}
 })
 const {engine}=studioPanel
+function cloudOnly(){return engine.mode==='cloud'}
+function showVision(){
+  $('#photo').hidden=$('#badPrint').hidden=!student||!config.vision
+  $('#file').accept='.txt,.md,.csv,.pdf,.docx,.pptx'+(config.vision?',image/*':'')
+  $('#upload').hidden=!voiceDesk.model
+  update()
+}
 const pipeline=createPipeline({
   prompt:campusPrompt,icons:render,modal,prepare:()=>api('prepare-services',{}),
   tickets:()=>api('tickets'),resolve:id=>api('tickets/resolve',{id}),
@@ -1677,9 +1691,6 @@ function campusPrompt(text){
 }
 $('#scope').onclick=()=>{pipeline.hideGuide();campus=false;showScope();input.focus()}
 $('#campus').hidden=$('#pipeline').hidden=!student
-$('#upload').hidden=!voiceDesk.model
-$('#photo').hidden=$('#badPrint').hidden=!student||!config.vision
-if(config.vision)$('#file').accept+=',image/*'
 $('#photo').onclick=()=>$('#photoFile').click()
 $('#photoFile').onchange=()=>{const [file]=$('#photoFile').files;$('#photoFile').value='';if(file)attach(file)}
 $('#badPrint').onclick=async()=>{
@@ -1770,6 +1781,8 @@ function watchPower(){
 }
 watchPower()
 openChat()
+showVision()
+if(config.hub){studioPanel.welcome($('#setupCard'));studioPanel.sync()}
 pollWarmup()
 checkLink()
 if(!present)await refresh()

@@ -22,10 +22,13 @@ Nomi is a cascading voice pipeline. Each stage does one job and hands plain data
 | Guardrail and grounding rules | [rules.mjs](../campus/rules.mjs) | Pure functions with unit tests. The [build script](../campus/workflow/build.mjs) embeds them in the n8n Code nodes, and a test fails if the export is stale |
 | Prices, orders, hours, tickets | [tools.mjs](../campus/tools.mjs) | Code validates arguments and does the arithmetic. The model never computes a price |
 | Embeddings, photos, model gateway | [service.mjs](../campus/service.mjs) | Loopback only. Keeps the GPU, the model choice and any API key out of n8n |
+| Setups, downloads, switching, API keys | [hub/](../hub) | Only the launcher starts Ollama. Keys stay in the server process |
 | Speech in and out | [ai.mjs](../campus/ai.mjs), [piper.mjs](../campus/piper.mjs) | Local ONNX models |
 | Interface | [public/](../public) | Plain HTML, CSS and JavaScript with no build step. Decorative motion lives in `motion.js` and `motion.css`, follows the system's reduced motion setting and can be turned off in Settings |
 
-n8n's Ollama node points at the gateway instead of at Ollama directly. That is how the model picker and the optional Gemini backup work without editing the workflow.
+n8n's Ollama node points at the gateway instead of at Ollama directly. That is how switching models or using an API key works without editing the workflow.
+
+Gemini, OpenAI, Groq and OpenRouter all accept the same request format, so one adapter in [providers.mjs](../providers.mjs) serves them.
 
 ## Retrieval
 
@@ -62,7 +65,8 @@ A failed tool answer is replaced by the tool's own sentence. A failed policy ans
 - [Local-Only.cjs](../campus/Local-Only.cjs) stops the n8n process from opening connections to anything except its own ports.
 - No tool can pay, refund or change an order. Tricking the model has no such action to trigger.
 - Photos and audio stay on the computer and are never written to chat history. n8n keeps the inputs of its last 50 runs locally for up to 24 hours, including attached photos. Set `NOMI_N8N_HISTORY=0` to turn that off.
-- With Gemini enabled, each question needs confirmation first. The question, guide passages, tool results and up to four recent desk turns are sent. Audio and photos are not.
+- Cloud models are off until a student allows them, for one question or for one tab. The question, guide passages, tool results and up to four recent desk turns are sent. Photos are not. Audio is sent only if cloud listening is turned on for that tab.
+- API keys never reach the browser, n8n or the logs. Remembered keys are encrypted with the Windows account through DPAPI.
 - There is no student login. A real deployment needs one before it shows order details.
 
 ## Failure behaviour
@@ -70,7 +74,10 @@ A failed tool answer is replaced by the tool's own sentence. A failed policy ans
 | What fails | What happens |
 |---|---|
 | n8n stops mid-chat | It restarts and the question is asked once more, with memory restored. This took about 22 seconds in testing |
-| Ollama is unavailable | The draft is kept. With backup enabled, a confirmed question can go to Gemini |
+| Ollama is unavailable | The draft is kept. With backup enabled, an allowed question can go to the chosen cloud provider |
+| Ollama or a model is missing | Nomi opens anyway and offers a download that fits the computer, or an API key |
+| A new model does not fit in memory | The error says so and the previous model is loaded again |
+| A download stops | The finished part is kept for chat models, and the page offers to try again |
 | Whisper mishears | The transcript is visible and editable |
 | No vision model | The photo button is hidden and everything else works |
 | Speech fails | The text reply stays on screen |

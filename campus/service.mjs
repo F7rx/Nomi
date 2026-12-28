@@ -50,6 +50,8 @@ const options={num_ctx:4096,num_predict:256,temperature:0}
 async function modelTurn({messages,tools},signal){
   const t=performance.now()
   const body={model:active?.model??defaults.model,messages,stream:false,think:false,options,...(tools?.length?{tools}:{})}
+  // A cloud-only computer has no local model name, and its chat adapter needs none.
+  if(!body.model&&!active?.chat)throw Error('No model chosen')
   const reply=await (active?.chat??localChat)(body,signal)
   if(active){
     active.metrics.llm=(active.metrics.llm??0)+Math.round(performance.now()-t)

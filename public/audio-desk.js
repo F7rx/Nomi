@@ -1,6 +1,7 @@
 // The browser decodes audio locally. Only 16 kHz mono PCM reaches /transcribe.
 const rate=16000, maxSeconds=30
 const models=new Map([['base.en','Whisper Base'],['tiny.en','Whisper Tiny'],['base','Whisper Base · Multilingual'],['small','Whisper Small · Multilingual'],['turbo','Whisper Large v3 Turbo']])
+const cloudNames={openai:'OpenAI',groq:'Groq'}
 const noSpeech='No clear speech. Try a quieter room or move closer to the microphone.'
 
 // Count 20 ms frames, independent of the device sample rate and packet boundaries.
@@ -124,20 +125,21 @@ export function speechInput(available=[],selected,locale=''){
   return {model:preferred||available[0],language:''}
 }
 
-export async function transcribe(samples,model,signal,request=fetch,language=''){
-  if(!models.has(model))throw Error('Select an installed Whisper model in Voice preferences.')
+export async function transcribe(samples,model,signal,request=fetch,language='',provider=''){
+  if(!provider&&!models.has(model))throw Error('Select an installed Whisper model in Voice preferences.')
   signal.throwIfAborted()
   const body=speechPcm(samples,language==='arabic')
   let response
   try{
     response=await request('/transcribe',{method:'POST',body,
-      headers:{'Content-Type':'application/octet-stream','X-Nomi-Speech':model,...(language?{'X-Nomi-Language':language}:{})},
+      headers:{'Content-Type':'application/octet-stream',...(provider?{'X-Nomi-Provider':provider,'X-Nomi-Consent':'1'}:{'X-Nomi-Speech':model}),...(language?{'X-Nomi-Language':language}:{})},
       signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])})
   }catch(err){
     signal.throwIfAborted()
     if(err.name==='TimeoutError')throw Error('Transcription timed out. Try a shorter recording or Whisper Tiny.')
     throw Error('Could not reach local speech recognition. Check the Nomi launcher.')
   }
+  if(!response.ok&&provider)throw Error('The cloud listener did not answer. Choose a listener on this computer under Models, Voice.')
   if(!response.ok)throw Error('Whisper is unavailable. Check your installed speech model and try again.')
   const result=await response.json()
   signal.throwIfAborted()
@@ -147,10 +149,14 @@ export async function transcribe(samples,model,signal,request=fetch,language='')
 }
 
 export function audioDesk({config,input,update,notice,onUpload,onResult}){
-  const installed=(config.speechModels||[]).filter(k=>models.has(k))
-  const selected=localStorage.nomiSpeech
-  const adaptive=installed.some(k=>['base','small','turbo'].includes(k))
-  let model=installed.includes(selected)?selected:adaptive?'recommended':installed[0]||''
+  // Read each time. A listener can be downloaded while the page is open.
+  const list=()=>(config.speechModels||[]).filter(k=>models.has(k))
+  const multilingual=installed=>installed.some(k=>['base','small','turbo'].includes(k))
+  function pick(){
+    const installed=list(),selected=localStorage.nomiSpeech
+    return installed.includes(selected)?selected:multilingual(installed)?'recommended':installed[0]||''
+  }
+  const choose=id=>{localStorage.nomiSpeech=id}
   let details,previous='',original=''
   function element(tag,parent,text=''){
     const node=document.createElement(tag)
@@ -170,12 +176,13 @@ export function audioDesk({config,input,update,notice,onUpload,onResult}){
     onUpload(file)
   }
   function upload(){
-    if(!model)return notice('Install local Whisper with Nomi setup to transcribe recordings.')
+    if(!pick())return notice('Install local Whisper with Nomi setup to transcribe recordings.')
     chooser.click()
   }
   function settings(dialog){
     const group=element('div',dialog)
     group.className='audio-settings'
+    const installed=list(),adaptive=multilingual(installed),model=pick()
     if(!model){
       element('small',group,'Run Nomi setup to enable local Whisper dictation and audio uploads.')
       return
@@ -185,7 +192,7 @@ export function audioDesk({config,input,update,notice,onUpload,onResult}){
     if(adaptive)element('option',select,'Recommended by language').value='recommended'
     for(const key of installed)element('option',select,models.get(key)).value=key
     select.value=model
-    select.onchange=()=>{localStorage.nomiSpeech=model=select.value}
+    select.onchange=()=>choose(select.value)
     element('small',group,adaptive?'Arabic uses multilingual Whisper. Choose Recommended to use the best installed model for each language.':'Whisper runs locally on this device.')
     const pick=element('button',group,'Transcribe a recording')
     pick.onclick=()=>{dialog.close();upload()}
@@ -231,7 +238,7 @@ export function audioDesk({config,input,update,notice,onUpload,onResult}){
     bar.hidden=auto
     if(!auto){
       const source=result.source==='file'?'Recording':'Microphone'
-      label.textContent=['Transcript',source,models.get(result.model)||result.model,
+      label.textContent=['Transcript',source,models.get(result.model)||cloudNames[result.model]||result.model,
         Number.isFinite(result.ms)?result.ms+' ms':''].filter(Boolean).join(' · ')
       hint.textContent='Review the text below before sending.'
       undo.hidden=false
@@ -240,5 +247,5 @@ export function audioDesk({config,input,update,notice,onUpload,onResult}){
     if(!auto)input.focus()
     onResult?.(result)
   }
-  return {upload,settings,review,reset,get model(){return model},get details(){return details}}
+  return {upload,settings,review,reset,choose,get chosen(){return pick()},get model(){return pick()},get details(){return details}}
 }

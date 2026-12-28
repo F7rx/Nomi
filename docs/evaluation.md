@@ -1,6 +1,6 @@
 # Evaluation
 
-Measured on 27 December 2026 with the public `qwen3.5:9b` model on a Windows 11 PC with an RTX 4070 SUPER (12 GB). Every question goes through the running system: n8n, the agent, retrieval, tools and the grounding check. Five of them start as audio and go through Whisper. All data is fictional.
+Measured on 27 December 2026, and again on 28 December after the model page was added, with the same scores. The tests used the public `qwen3.5:9b` model on a Windows 11 PC with an RTX 4070 SUPER (12 GB). Every question goes through the running system: n8n, the agent, retrieval, tools and the grounding check. Five of them start as audio and go through Whisper. All data is fictional.
 
 ## Results
 
@@ -54,6 +54,23 @@ The scoring script first gave set 2 17 points, because it compared tool results 
 
 Photo handling was tested with one synthetic picture of a streaked page. The first version named the streaks but sometimes asked the student to describe them. After a prompt change that affects only messages with a photo, six of six questions about the picture got the right defect. A picture that was not a printed page was referred to staff. Real phone photos and other defects are untested.
 
+## Smaller models
+
+The same questions, on the same computer, with the models that the lighter setups use.
+
+| Model | Regular set | Unseen set | Workflow reply, median |
+|---|---|---|---|
+| `qwen3.5:9b` | 91 of 93 | 17 of 21 | 1.0 s |
+| `qwen3.5:4b` | 88 of 93 | 18 of 21 | 0.5 s |
+| `qwen3.5:2b` | 78 of 93 | 16 of 21 | 0.4 s |
+| `qwen3.5:2b`, processor only | Not run | 16 of 21 | 4.2 s |
+
+The 2B model never spoke a wrong price. It often does the sum itself instead of calling the price tool, and the grounding check stops any price that no tool produced. That blocked an invented 380 MAD for one page, and also some correct sums. The student then hears a refusal or the guide passage, which is most of what it lost. It also called the streaked test photo fine, so use a larger model for photos.
+
+The 4B model came close to the 9B one and read the test photo correctly. Its extra misses were spoken order numbers, such as "ten forty two", and questions about how long a job takes. With so few questions, a difference of one or two means little.
+
+The 27B model in the Max setup was not tested, because it does not fit on this graphics card.
+
 ## Speed
 
 Median of the 93-question run, with models already loaded:
@@ -71,9 +88,25 @@ Speech starts after the first phrase. In recorded browser sessions, first audio 
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy and interface | 152 of 152 |
-| Same tests in a fresh clone | 152 of 152 |
+| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 170 of 170 |
+| Same tests in a fresh clone | 170 of 170 |
 | openWakeWord listener, including real detection on recordings | 4 of 4 |
+
+## Models and API keys
+
+Each check was run in the browser against the running app.
+
+| Check | Result |
+|---|---|
+| Start without Ollama, and without any model | Nomi opens and suggests what to install |
+| Download, cancel and resume a chat model and a listener | Works |
+| Switch between two models and back | Under 3 seconds, and the old one leaves graphics memory |
+| Wrong API key | Refused, nothing saved |
+| Print desk question through a cloud model | Same workflow, tools and grounding check |
+| Personal question with a cloud model selected | Stays on the computer |
+| Provider limit reached | Clear message, and the question is kept |
+
+The cloud checks used a simulated provider on this computer, not a live key.
 
 ## Hands-free voice
 
@@ -92,7 +125,8 @@ Each check ran once, with clean synthetic voices.
 ## Not tested
 
 - A person speaking into a physical microphone, with an accent, room noise or speaker echo.
-- Gemini with a live key. Its tests use simulated replies.
+- Any cloud provider with a live key. The tests use simulated replies.
+- The Max setup with a 27B model.
 - Computers other than the one above.
 
 ## Run it yourself

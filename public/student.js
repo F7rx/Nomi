@@ -140,7 +140,7 @@ async function microphoneNode(ctx,receive){
 }
 
 // The regular microphone and file upload share the same cancellable Whisper request.
-export function record({file,model='base.en',language='',onSpeech,interrupting=false,onPhase,onText,onError}){
+export function record({file,model='base.en',language='',provider='',onSpeech,interrupting=false,onPhase,onText,onError}){
   const controller=new AbortController()
   const {signal}=controller
   const parts=[]
@@ -167,8 +167,8 @@ export function record({file,model='base.en',language='',onSpeech,interrupting=f
   async function run(samples,details){
     if(signal.aborted)return
     phase('Transcribing')
-    const {text,ms}=await transcribe(samples,model,signal,fetch,language)
-    if(!signal.aborted)onText(text,ms,{model,ms,...details})
+    const {text,ms}=await transcribe(samples,model,signal,fetch,language,provider)
+    if(!signal.aborted)onText(text,ms,{model:provider||model,ms,...details})
   }
   async function start(){
     if(signal.aborted)return

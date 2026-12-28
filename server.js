@@ -1,7 +1,9 @@
 import { createServer } from 'node:http'
 import { readFileSync, mkdirSync, existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import {settings,reply as modelReply} from './providers.mjs'
+import {settings,reply as modelReply,cloudTranscribe} from './providers.mjs'
+import {keyring,providers as cloudProviders} from './hub/keys.mjs'
+import {createHub} from './hub/hub.mjs'
 const textOnly=process.argv.includes('--text-only')
 const classic=process.argv.includes('--classic')
 const voiceRoute=classic&&process.env.NOMI_KOKORO!=='0'?await import('./voice-engine/route.mjs').catch(()=>null):null
@@ -14,7 +16,7 @@ const student=()=>workflow??=import('./campus/service.mjs').then(service=>{
   service.configure({origin:new URL(ollama).origin,model,vision,ticketFile:process.env.NOMI_DB===':memory:'?null:'data/tickets.json'})
   return service
 })
-async function stopServices(){if(workflow)await (await workflow).closeServices()}
+async function stopServices(){hub?.close();if(workflow)await (await workflow).closeServices()}
 let sockets
 if(process.send){
  process.on('message',async value=>{
@@ -43,10 +45,10 @@ if(providers.history===false)process.env.NOMI_N8N_HISTORY='0'
 const hybrid=classic&&process.argv.includes('--hybrid')
 const cloud=!!(classic&&providers.key&&providers.gemini)
 if(hybrid&&!cloud)throw Error('Set GEMINI_API_KEY and a valid GEMINI_MODEL in .env first.')
-const model = process.env.OLLAMA_MODEL || providers.preferred || 'qwen3:4b'
-const models=hybrid?[]:classic&&process.env.NOMI_LOCAL_MODELS?JSON.parse(process.env.NOMI_LOCAL_MODELS):[model]
+let model = process.env.OLLAMA_MODEL ?? (providers.preferred || 'qwen3:4b')
+let models=hybrid?[]:classic&&process.env.NOMI_LOCAL_MODELS?JSON.parse(process.env.NOMI_LOCAL_MODELS):[model]
 const speechAI=services?await import('./campus/ai.mjs'):null
-const speechModels=speechAI?.speechModels()??[]
+let speechModels=speechAI?.speechModels()??[]
 // Load the local voice in parallel with model startup, without synthesizing
 // or playing anything. The request path can retry if resources are busy.
 if(kokoro&&speechAI)speechAI.warmVoice().catch(()=>{})
@@ -59,7 +61,56 @@ db.exec('CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, mess
 db.exec('CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL)')
 const records=()=>db.prepare('SELECT body FROM records').all().map(r=>JSON.parse(r.body))
 const ollama='http://127.0.0.1:'+Number(process.env.OLLAMA_PORT||11434)+'/api/'
-const vision=providers.vision||(classic?null:process.env.VISION_MODEL||model)
+let vision=(classic?process.env.VISION_MODEL||providers.vision:process.env.VISION_MODEL||model)||null
+// The launcher passes this block. A bare `node server.js` has no model page.
+const setup=classic&&process.send&&process.env.NOMI_HUB?JSON.parse(process.env.NOMI_HUB):null
+const keys=classic?keyring({initial:providers.keys,file:setup?.keys??null}):null
+await keys?.loaded
+const asks=new Map()
+let askId=0,hub=null
+function launcher(op,data={}){
+  return new Promise((resolve,reject)=>{
+    const id=++askId
+    asks.set(id,{resolve,reject})
+    process.send({type:'hub',id,op,...data})
+  })
+}
+if(setup){
+  process.on('message',m=>{
+    if(m?.type!=='hub'||!asks.has(m.id))return
+    const {resolve,reject}=asks.get(m.id)
+    asks.delete(m.id)
+    m.error?reject(Object.assign(Error(m.error),{code:m.code})):resolve(m.result)
+  })
+  const shared=new Map(),gpu={...setup.gpu}
+  const {download}=services?await import('./campus/models.mjs'):{}
+  const speech={
+    installed:()=>[...speechModels,...voiceRoute?.voices??[],...(kokoro?['kokoro']:[])],
+    changed(){speechModels=speechAI?.speechModels()??[];voiceRoute?.refreshVoices()}
+  }
+  hub=createHub({gpu,store:setup.store,file:setup.engine,speech,download,host:{
+    origin:id=>shared.get(id)??(setup.origin||null),
+    library:()=>setup.library,
+    allow:names=>launcher('allow',{names}),
+    async openLibrary(id){if(!shared.has(id))shared.set(id,await launcher('open',{model:id}))},
+    async retry(){const found=await launcher('retry');setup.origin=found.origin;Object.assign(gpu,found.gpu)}
+  },onChange(state){
+    models=state.installed.filter(m=>!m.library||shared.has(m.id)).map(m=>m.id)
+    model=state.current
+    vision=state.vision
+    placement=state.placement??placement
+    workflow?.then(service=>service.configure({model,vision}))
+  }})
+  hub.start(model)
+  hub.refresh().catch(()=>{})
+}
+/** The cloud model for one request, or null when that provider has no key. */
+function cloudTarget(engine){
+  const id=engine.mode==='gemini'?'gemini':engine.provider??(cloud?'gemini':'')
+  if(!Object.hasOwn(cloudProviders,id)||!keys?.has(id))return null
+  const name=engine.cloudModel??(id==='gemini'?providers.gemini:null)
+  return /^[\w.:\/~-]{1,120}$/.test(name)?{id,key:keys.get(id),model:name}:null
+}
 const embed=process.env.EMBED_MODEL||'nomic-embed-text'
 const assets = {
   '/ack-af_heart.wav':'public/ack-af_heart.wav','/ack-af_bella.wav':'public/ack-af_bella.wav','/ack-am_michael.wav':'public/ack-am_michael.wav',
@@ -84,7 +135,7 @@ assets['/samples/damaged-print.jpg']='samples/damaged-print.jpg'
 for(const sample of ['pickup','quote','revise','order','refund']){
   assets['/samples/'+sample+'.wav']='samples/'+sample+'.wav'
 }
-for(const file of ['student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
+for(const file of ['hub.js','hub.css','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
   assets['/'+file]='public/'+file
 }
 if(pcTest)assets['/test']='public/test.html'
@@ -114,15 +165,21 @@ export const server = createServer(async (req,res)=>{
         res.setHeader('Content-Type',type)
         return res.end(readFileSync(assets[url]))
       }
-      if(url==='/config') return json(textOnly?{model,remote:process.env.OLLAMA_PORT==='11435'}:{model,models,hybrid,gemini:cloud?providers.gemini:null,speechModels,kokoro,voices:voiceRoute?.voices??[],...(services?{services:true}:{}),...(pcTest?{pcTest:true}:{}),vision,embed:classic?(services?'MiniLM':null):embed,remote:process.env.OLLAMA_PORT==='11435',warming,email:process.env.SCHOOL_EMAIL||'',clientId:process.env.MS_CLIENT_ID||''})
+      if(url==='/config') return json(textOnly?{model,remote:process.env.OLLAMA_PORT==='11435'}:{model,models,hybrid,hub:!!hub,providers:keys?.view().filter(p=>p.connected).map(({id,name,speech})=>({id,name,speech}))??[],gemini:cloud?providers.gemini:null,speechModels,kokoro,voices:voiceRoute?.voices??[],...(services?{services:true}:{}),...(pcTest?{pcTest:true}:{}),vision,embed:classic?(services?'MiniLM':null):embed,remote:process.env.OLLAMA_PORT==='11435',warming,email:process.env.SCHOOL_EMAIL||'',clientId:process.env.MS_CLIENT_ID||''})
       if(url==='/records')return json(records())
       if(url==='/health'){
         if(hybrid)return json({models:[],hybrid:true})
         if(pcTest&&Date.now()<simulateUntil)return json({models:null,simulated:true})
         if(warming)return json({warming:true,elapsed:Date.now()-boot})
+        // A computer without a model yet is not offline. It needs a choice.
+        if(hub){
+          const alive=setup.origin&&await fetch(setup.origin+'/api/version',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok).catch(()=>false)
+          return json({placement,model,setup:!model,models:alive?models:setup.origin?null:[],ram:totalmem(),free:freemem(),rss:process.memoryUsage().rss,uptime:process.uptime(),db:db.prepare('SELECT count(*) AS n FROM chats').get().n})
+        }
         const tags=await fetch(ollama+'tags',{signal:AbortSignal.timeout(textOnly||classic?8000:1400)}).then(r=>r.json()).catch(()=>null)
         return json({placement,models:tags?.models?.map(m=>m.name)??null,ram:totalmem(),free:freemem(),rss:process.memoryUsage().rss,uptime:process.uptime(),db:db.prepare('SELECT count(*) AS n FROM chats').get().n})
       }
+      if(classic&&url==='/models')return json({...(hub?await hub.snapshot():{hub:false}),config:{model,models,vision,speechModels,voices:voiceRoute?.voices??[],kokoro},providers:keys.view()})
       if(services&&url==='/tickets')return json((await student()).tickets.list().map(({session,...t})=>t))
       if(url==='/chats') return json(db.prepare('SELECT * FROM chats ORDER BY updated DESC').all().map(c=>({...c,messages:JSON.parse(c.messages)})))
     }
@@ -133,6 +190,14 @@ export const server = createServer(async (req,res)=>{
       if(size<4800||size%2)return json({},400)
       const start=performance.now()
       const {transcribe}=await import('./campus/ai.mjs')
+      // Cloud listening is off until the user turns it on in this tab.
+      const provider=req.headers['x-nomi-provider']
+      if(provider){
+        if(!keys?.has(provider)||!cloudProviders[provider]?.speech||req.headers['x-nomi-consent']!=='1')return json({error:'Cloud listening is off'},403)
+        const text=await cloudTranscribe({id:provider,key:keys.get(provider)},Buffer.concat(parts),req.headers['x-nomi-language']||'',AbortSignal.timeout(30000)).catch(e=>({status:e.status??0}))
+        if(typeof text!=='string')return json({error:'cloud',status:text.status},502)
+        return json({text,ms:Math.round(performance.now()-start)})
+      }
       const speech=req.headers['x-nomi-speech']||'base.en'
       if(!speechModels.includes(speech))return json({error:'Speech model unavailable'},400)
       const language=req.headers['x-nomi-language']||''
@@ -146,6 +211,26 @@ export const server = createServer(async (req,res)=>{
       for await(const chunk of req){
         raw+=chunk
         if(raw.length>5000000) return json({},413)
+      }
+      if(classic&&(url.startsWith('/models/')||url.startsWith('/keys'))){
+        const {name,provider,key,remember,id}=JSON.parse(raw)
+        // Keep replies and the reason apart from the key itself.
+        try{
+          if(url==='/keys')return json(await keys.connect(provider,typeof key==='string'?key.trim():'',remember===true))
+          if(url==='/keys/models')return json({models:await keys.list(provider)})
+          if(url==='/keys/forget'){keys.forget(provider);return json({})}
+          if(!hub)return json({error:'Start Nomi with its launcher to manage models.'},409)
+          if(url==='/models/pull')return json({job:hub.pullChat(typeof name==='string'?name.trim():'').id})
+          if(url==='/models/pack')return json({job:hub.pullPack(name).id})
+          if(url==='/models/cancel'){hub.cancel(id);return json({})}
+          if(url==='/models/refresh'){await hub.refresh();return json({})}
+          if(url==='/models/retry'){await hub.retry();return json({})}
+          if(warming)return json({error:'Nomi is still starting. Try again in a moment.'},409)
+          if(url==='/models/use'){await hub.use(name);return json({})}
+          if(url==='/models/setup'){await hub.applySetup(name);return json({})}
+          if(url==='/models/test')return json(await hub.test())
+          return json({},404)
+        }catch(e){return json({error:e.code?e.message:'That did not work. Try again.',code:e.code},e.code==='no-ollama'?503:400)}
       }
       if(kokoro&&url==='/voice')return await voiceRoute.voiceResponse(JSON.parse(raw),res,json)
       if(services&&url==='/prepare-services'){
@@ -163,7 +248,7 @@ export const server = createServer(async (req,res)=>{
       }
       if(pcTest&&url==='/generate'&&id!=='rehearsal'&&Date.now()<simulateUntil)return json({},503)
       if(classic&&url==='/generate'){
-        if(warming&&id!=='rehearsal'&&engine.mode!=='gemini')return json({},503)
+        if(warming&&id!=='rehearsal'&&!['gemini','cloud'].includes(engine.mode))return json({},503)
         if(image&&(!vision||typeof image!=='string'||image.length>4000000)||!Array.isArray(messages)||!messages.length)return json({},400)
       }
       if(textOnly){
@@ -213,9 +298,10 @@ export const server = createServer(async (req,res)=>{
       if(url==='/generate'||url==='/title'){
         const selected=engine.model??model
         const mode=engine.mode??'local'
-        if(!hybrid&&!models.includes(selected)||hybrid&&mode!=='gemini')return json({error:'Model unavailable'},400)
+        const target=mode==='local'?null:cloudTarget(engine)
+        if(!hybrid&&!['gemini','cloud'].includes(mode)&&!models.includes(selected)||hybrid&&!['gemini','cloud'].includes(mode))return json({error:'Model unavailable'},400)
         if(campus&&!services)return json({error:'Campus services unavailable'},503)
-        if(mode!=='local'&&(!cloud||!['gemini','backup'].includes(mode)||cloudConfirmed!==true||
+        if(mode!=='local'&&(!target||!['gemini','cloud','backup'].includes(mode)||cloudConfirmed!==true||
           url!=='/generate'||image||excerpts?.length||messages.at(-1)?.role!=='user'||messages.at(-1)?.file))
           return json({error:'Cloud access disabled for this request'},403)
         const controller=new AbortController()
@@ -232,7 +318,9 @@ export const server = createServer(async (req,res)=>{
         }
         const request=services&&(!image||campus)&&!excerpts?.length&&route(messages,{campus:campus===true})
         if(campus&&!request)return json({error:'Use a short campus question'},400)
-        const generate=(body,signal)=>modelReply({config:providers,mode,origin:new URL(ollama).origin,body,signal,desk:!!request})
+        let cloudStatus
+        const generate=(body,signal)=>modelReply({config:providers,mode,cloud:target,origin:new URL(ollama).origin,body,signal,desk:!!request})
+          .catch(e=>{if(target)cloudStatus=e.status??0;throw e})
         if(request){
           res.setHeader('Content-Type','application/x-ndjson')
           res.write(JSON.stringify({stage:'Checking student services'})+'\n')
@@ -240,7 +328,7 @@ export const server = createServer(async (req,res)=>{
             const result=await (await student()).run(request,{model:selected,signal:controller.signal,chat:generate,id,photo:image})
             if(!res.destroyed)res.end(JSON.stringify(result)+'\n')
           }catch{
-            if(!res.destroyed)res.end(JSON.stringify({error:'services'})+'\n')
+            if(!res.destroyed)res.end(JSON.stringify(cloudStatus===undefined?{error:'services'}:{error:'cloud',status:cloudStatus})+'\n')
           }
           return
         }
@@ -264,7 +352,8 @@ export const server = createServer(async (req,res)=>{
         }
         if(classic&&readAloud===true)turns[0].content+='\nFor a conversational answer, start with a direct, complete sentence of eight words or fewer. Then explain as needed. Respect any requested format, code, or exact wording instead.'
         if(classic&&spoken===true)turns[0].content+='\nThis reply will be read aloud. Use two or three short sentences without Markdown unless asked for detail.'
-        const reply=await generate({model:image?vision:selected,messages:turns,stream:true,...(textOnly||classic?{think:false,options:{num_ctx:4096,num_predict:classic&&spoken===true?160:512}}:{})},controller.signal)
+        const reply=await generate({model:image?vision:selected,messages:turns,stream:true,...(textOnly||classic?{think:false,options:{num_ctx:4096,num_predict:classic&&spoken===true?160:512}}:{})},controller.signal).catch(e=>{if(cloudStatus===undefined)throw e})
+        if(!reply)return json({error:'cloud',status:cloudStatus},502)
         if(reply.provider){
           res.setHeader('Content-Type','application/x-ndjson')
           return res.end(JSON.stringify(reply)+'\n')

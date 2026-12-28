@@ -6,8 +6,8 @@
 |---|---|
 | System | Windows 10 or 11, x64 |
 | Software | [Node.js 24](https://nodejs.org/), [Ollama](https://ollama.com/download/windows), Chrome or Edge |
-| Disk | About 7 GB for the recommended chat model, plus several GB for packages and speech models |
-| GPU | Tested on an RTX 4070 SUPER with 12 GB. A smaller model or `--cpu` also runs, more slowly |
+| Disk | 3 to 18 GB for a chat model, plus several GB for packages and speech models |
+| GPU | Optional. Tested on an RTX 4070 SUPER with 12 GB, and on the processor alone with the smallest model |
 
 Clone to a short path such as `C:\Nomi`, because n8n installs a deep folder tree.
 
@@ -21,10 +21,25 @@ Clone to a short path such as `C:\Nomi`, because n8n installs a deep folder tree
 | `npm test` | Runs the unit and integration tests |
 | `npm run evaluate` | Scores the live system. Add `-- --held-out` for the second question set. Close Nomi first |
 | `npm run workflow` | Rebuilds `campus/workflow.json` after a change to the rules or the build script |
-| `npm run hybrid` | Runs with Gemini only, without Ollama |
+| `npm run hybrid` | A chat page that uses Gemini only, without Ollama or saved chats |
 | `npm run check:release` | Looks for secrets and private files in the staged Git files |
 
 Press Enter in the console to stop Nomi. If PowerShell refuses to run `npm`, type `npm.cmd` instead.
+
+## Choose models
+
+Click the model name at the top left to open **Models**.
+
+| Tab | What you can do |
+|---|---|
+| Setups | See what your computer can run and get a matching chat model, listener and voice in one step |
+| Chat model | Switch models, measure their speed, download a suggested model or type any name from the [Ollama library](https://ollama.com/library) |
+| Voice | Pick a listener and a voice, play samples and download French or Arabic |
+| API keys | Connect Gemini, OpenAI, Groq or OpenRouter |
+
+Models without tool support still chat, but they cannot answer print desk questions with tools. The page marks them.
+
+If Nomi keeps its models in its own folder, models in Ollama's usual folder are listed too. Nomi opens them only when you choose one, and never changes or deletes them.
 
 ## Settings
 
@@ -32,15 +47,16 @@ Copy [.env.example](../.env.example) to `.env`. Every value is optional.
 
 | Setting | Default |
 |---|---|
-| `OLLAMA_MODEL` | `qwen3.5:9b` if installed, then any local chat model |
+| `OLLAMA_MODEL` | The model you last chose, then `qwen3.5:9b`, then any local chat model |
 | `VISION_MODEL` | The first installed model that can see. Without one, the photo button is hidden |
 | `OLLAMA_MODELS` | `./models` if it exists, then Ollama's own folder |
 | `NOMI_N8N_HISTORY` | `1`. Set `0` to stop n8n from keeping its last 50 runs |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Off |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Off. You can also paste a key in the app |
+| `GEMINI_MODEL` | The Gemini model that is selected first |
 
 The chat model must support tool calling. Check with `ollama show <name>`.
 
-More voices and languages are optional. Run `node campus/models.mjs --multilingual` for French and Arabic, or add `--turbo` for the larger Whisper model.
+More voices and languages are optional. Download them under **Models**, then **Voice**, or run `node campus/models.mjs --multilingual` for French and Arabic, or add `--turbo` for the larger Whisper model.
 
 ## Open the workflow in n8n
 
@@ -48,23 +64,30 @@ While Nomi runs, open `http://127.0.0.1:5689/workflow/NomiCampusDesk01`. The fir
 
 To use the workflow in another n8n, import [campus/workflow.json](../campus/workflow.json) and create an Ollama credential with the base URL `http://127.0.0.1:13221/llm`. Nomi must be running, because the tools and retrieval live there.
 
-## Gemini
+## Use an API key
 
-1. Create a key in [Google AI Studio](https://ai.google.dev/gemini-api/docs/api-key) and set `GEMINI_API_KEY` in `.env`. Restart Nomi.
-2. Open **Models & voice** and choose **Gemini** or **Local + Gemini backup**.
-3. Confirm each cloud question when asked.
+1. Open **Models**, then **API keys**. **Get a key** opens the provider's page.
+2. Paste the key and press **Connect**. Nomi checks it with the provider before accepting it.
+3. Choose a model, then **Always use** or **Only as backup**, which asks the cloud only when the local model fails.
+4. Allow one question at a time, or allow all of them until you close the tab.
 
-This path is covered by tests with simulated replies. It has not been run with a live key.
+A key is forgotten when Nomi closes. **Remember on this computer** keeps it in `data/keys.json`, encrypted by Windows for your account. Keys are never sent to the browser or to n8n. **Remove key** deletes it.
+
+OpenAI and Groq can also turn speech into text. Turn that on under **Voice**. Replies are always spoken by a local voice.
+
+This path was tested from the page to the answer with a simulated provider, and each provider's real address was checked with an invalid key. It has not been run with a paid or live key.
 
 ## What stays on the computer
 
 | Data | Where it goes |
 |---|---|
-| Audio and photos | Local models only. Never sent to Gemini and never saved in a chat |
+| Photos | Local models only. Never sent to a cloud provider and never saved in a chat |
+| Audio | Local models only, unless you turn on cloud listening for a tab. Never saved in a chat |
+| API keys | Memory only, or encrypted in `data/keys.json` if you choose to remember them |
 | Saved chats | An unencrypted SQLite file in `data/`. Temporary chats are not saved |
 | Staff tickets | `data/tickets.json`, or memory only in presentation mode |
 | n8n runs | The last 50, for up to 24 hours, in `campus/.runtime/`. They include any attached photo |
-| Confirmed Gemini questions | The question, guide passages, tool results and up to four recent desk turns go to Google |
+| Allowed cloud questions | The question, guide passages, tool results and up to four recent desk turns go to the provider you chose |
 
 The filter that blocks sensitive words in cloud questions is incomplete. Use fictional information only.
 

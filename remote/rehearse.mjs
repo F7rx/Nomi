@@ -5,7 +5,10 @@ import {spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {settings,childEnvironment,chooseLocal} from '../providers.mjs'
+import {settings,childEnvironment,chooseLocal,localModels} from '../providers.mjs'
+import {parseGpu} from '../hub/catalog.mjs'
+import {listLibrary,defaultStore} from '../hub/library.mjs'
+import {readEngine} from '../hub/hub.mjs'
 import {bridge} from './bridge.mjs'
 import {execute} from './telegram.mjs'
 import {performance} from 'node:perf_hooks'
@@ -27,10 +30,7 @@ async function availablePort(preferred=0){
   await new Promise(resolve=>probe.close(resolve))
   return port
 }
-const address='127.0.0.1:'+await availablePort()
-const base='http://'+address
 const services=[]
-let started=false
 async function serve(opts,port=0){
   const s=bridge(opts)
   services.push(s)
@@ -81,6 +81,7 @@ async function stopChild(child){
 const options=settings()
 if(options.store)process.env.OLLAMA_MODELS=options.store
 const modelStore=fileURLToPath(new URL('../models/',import.meta.url))
+const engineFile=fileURLToPath(new URL('../data/engine.json',import.meta.url)),keyFile=fileURLToPath(new URL('../data/keys.json',import.meta.url))
 if(process.argv.includes('--cpu'))process.env.NOMI_CPU='1'
 // Let Ollama size the offload against live VRAM, including partial GPU fits.
 // A single high-utilisation sample must not lock a whole session to CPU.
@@ -88,14 +89,61 @@ if(process.env.NOMI_CPU==='1'){
   process.env.CUDA_VISIBLE_DEVICES='-1'
   console.log('Using the local model on CPU. For GPU acceleration, free the GPU and restart Nomi.')
 }
-const service=spawn('ollama',['serve'],{windowsHide:true,env:{...childEnvironment(process.env), ...(!process.env.OLLAMA_MODELS&&existsSync(join(modelStore,'manifests'))?{OLLAMA_MODELS:modelStore}:{}),OLLAMA_HOST:address,OLLAMA_NO_CLOUD:'1',OLLAMA_NOPRUNE:'1',OLLAMA_FLASH_ATTENTION:process.env.OLLAMA_FLASH_ATTENTION??'1',OLLAMA_NUM_PARALLEL:'1',OLLAMA_KEEP_ALIVE:interactive?'30m':'2m'},stdio:['ignore','pipe','pipe']})
-let spawnError
-service.on('error',err=>{spawnError=err})
-let logs=''
-for(const stream of [service.stdout,service.stderr])stream.on('data',data=>{
-  logs=(logs+data.toString()).slice(-16000)
-  if(logs.includes('Listening on '+address)&&logs.includes('Ollama cloud disabled: true'))started=true
-})
+// The interface with saved chats can start without Ollama or a model and guide
+// the user from there. Every other mode needs both.
+const classic=!hosting&&(interactive||process.argv.includes('--check-only'))&&!process.argv.includes('--text-only')
+const ownStore=process.env.OLLAMA_MODELS||(existsSync(join(modelStore,'manifests'))?modelStore:'')
+const servers=[]
+/** Start a private, cloud-off Ollama on a random loopback port. */
+async function startOllama(store){
+  const address='127.0.0.1:'+await availablePort()
+  const env={...childEnvironment(process.env),...(store?{OLLAMA_MODELS:store}:{}),OLLAMA_HOST:address,OLLAMA_NO_CLOUD:'1',OLLAMA_NOPRUNE:'1',OLLAMA_FLASH_ATTENTION:process.env.OLLAMA_FLASH_ATTENTION??'1',OLLAMA_NUM_PARALLEL:'1',OLLAMA_KEEP_ALIVE:interactive?'30m':'2m'}
+  // A fresh install is not on this window's PATH yet, so also try its usual folder.
+  let child
+  for(const file of ['ollama',...(process.env.LOCALAPPDATA?[join(process.env.LOCALAPPDATA,'Programs/Ollama/ollama.exe')]:[])]){
+    child=spawn(file,['serve'],{windowsHide:true,env,stdio:['ignore','pipe','pipe']})
+    if(await Promise.race([once(child,'spawn').then(()=>true),once(child,'error').then(()=>false)]).catch(()=>false))break
+    child=null
+  }
+  if(!child)throw Object.assign(Error('Ollama is not installed. Get it from https://ollama.com/download'),{code:'NO_OLLAMA'})
+  const server={child,origin:'http://'+address,logs:''}
+  servers.push(server)
+  child.on('error',()=>{})
+  for(const stream of [child.stdout,child.stderr])stream.on('data',data=>{server.logs=(server.logs+data).slice(-16000);if(!server.gpu)server.gpu=parseGpu(server.logs)})
+  const listening=()=>server.logs.includes('Listening on '+address),up=()=>listening()&&server.logs.includes('Ollama cloud disabled: true')
+  for(let i=0;!up()&&i<150&&child.exitCode===null;i++)await sleep(200,null,{signal:cancel.signal})
+  if(!up()||child.exitCode!==null){
+    const reason=server.logs.split(/\r?\n/).filter(line=>/^(error:|fatal:)|level=ERROR/i.test(line)&&!line.includes('env=')).at(-1)
+    throw Error('Ollama startup failed at '+address+'. '+(reason?.slice(0,350)||
+      (child.exitCode!==null?'Exited with code '+child.exitCode:
+       listening()?'Cloud-off mode unconfirmed. Check your Ollama version.':'No listener confirmed after 30 seconds.')))
+  }
+  // The graphics card is reported a moment after the port opens.
+  for(let i=0;!server.gpu&&!/inference compute/.test(server.logs)&&i<40;i++)await sleep(150,null,{signal:cancel.signal})
+  return server
+}
+let main=null,shared=null
+const routes=new Map(),allowed=[]
+const library=()=>!ownStore||ownStore===defaultStore()?[]:listLibrary()
+// Requests from the model page. Only this process starts or stops Ollama.
+const hubActions={
+  allow({names}){
+    allowed.splice(0,allowed.length,...new Set([...names.filter(n=>typeof n==='string'),...routes.keys()]))
+    return true
+  },
+  async open({model:id}){
+    if(!library().some(m=>m.id===id))throw Error('Unknown model')
+    shared??=startOllama(defaultStore()).catch(e=>{shared=null;throw e})
+    const {origin}=await shared
+    routes.set(id,origin)
+    if(!allowed.includes(id))allowed.push(id)
+    return origin
+  },
+  async retry(){
+    main??=await startOllama(ownStore)
+    return {origin:main.origin,gpu:main.gpu??null}
+  }
+}
 let model,app
 const get=async url=>{
   const r=await fetch(url,{signal:AbortSignal.timeout(30000)})
@@ -103,47 +151,64 @@ const get=async url=>{
   return r.json()
 }
 try{
-  for(let i=0;!started&&!spawnError&&i<150&&service.exitCode===null;i++)await sleep(200,null,{signal:cancel.signal})
+  main=await startOllama(ownStore).catch(error=>{
+    if(!classic||error.code!=='NO_OLLAMA')throw error
+    console.log(error.message+'. Nomi will open and help you set it up.')
+    return null
+  })
   cancel.signal.throwIfAborted()
-  if(spawnError)throw spawnError
-  if(!started||service.exitCode!==null){
-    const reason=logs.split(/\r?\n/).filter(line=>/^(error:|fatal:)|level=ERROR/i.test(line)&&!line.includes('env=')).at(-1)
-    throw Error('Ollama startup failed at '+address+'. '+(reason?.slice(0,350)||
-      (service.exitCode!==null?'Exited with code '+service.exitCode:
-       logs.includes('Listening on '+address)?'Cloud-off mode unconfirmed. Check your Ollama version.':'No listener confirmed after 30 seconds.')))
+  const base=main?.origin
+  if(main)console.log('Ollama is starting. Checking the local model and GPU…')
+  const {models}=main?await get(base+'/api/tags'):{models:[]}
+  const names=[]
+  try{
+    const choice=chooseLocal(models,options.preferred||(classic&&localModels(models).includes(readEngine(engineFile).model)?readEngine(engineFile).model:''))
+    model=choice.name;names.push(...choice.names)
+  }catch(error){
+    if(!classic)throw error
+    names.push(...localModels(models));model=names[0]??''
+    if(options.preferred&&model)console.warn('OLLAMA_MODEL in .env is not installed. Using '+model+'.')
   }
-  console.log('Ollama is starting. Checking the local model and GPU…')
-  const {models}=await get(base+'/api/tags')
-  const {name,names}=chooseLocal(models,options.preferred)
-  const selected=models.find(m=>m.name===name)
-  if(!selected||selected.remote_host||selected.remote_model)throw Error('Missing local model in the local Ollama store. See README.md for the model import command.')
-  model=name
+  const selected=models.find(m=>m.name===model)
+  if(!classic&&(!selected||selected.remote_host||selected.remote_model))throw Error('Missing local model in the local Ollama store. See README.md for the model import command.')
   // Use the chat model for photos when it can see, otherwise any installed model that can.
   const sees=async m=>(await fetch(base+'/api/show',{method:'POST',body:JSON.stringify({model:m}),signal:AbortSignal.timeout(15000)}).then(r=>r.json()).catch(()=>null))?.capabilities?.includes('vision')
   let vision=options.vision
-  if(vision&&!names.includes(vision))throw Error('VISION_MODEL is not installed. Run ollama pull '+vision+' or clear the setting in .env.')
+  if(vision&&!names.includes(vision)){
+    if(!classic)throw Error('VISION_MODEL is not installed. Run ollama pull '+vision+' or clear the setting in .env.')
+    console.warn('VISION_MODEL in .env is not installed. Choosing another model for photos.')
+    vision=''
+  }
   for(const m of vision?[]:names)if(await sees(m)){vision=m;break}
-  const config={key:hosting?process.env.NOMI_BRIDGE_KEY:randomBytes(32).toString('hex'),models:hosting?[model]:names}
-  const desktop=await serve({...config,desktop:true,origin:base},hosting?3212:0)
+  allowed.push(...hosting?[model]:names)
+  const config={key:hosting?process.env.NOMI_BRIDGE_KEY:randomBytes(32).toString('hex'),models:allowed}
+  const origin=()=>main?.origin
+  const desktop=await serve({...config,desktop:true,origin:base,route:m=>routes.get(m)??origin()},hosting?3212:0)
   const laptop=await serve({...config,desktop:false,origin:desktop})
   assert.equal((await fetch(desktop+'/api/tags')).status,401)
-  assert.deepEqual((await get(laptop+'/api/tags')).models.map(m=>m.name).sort(),[...config.models].sort())
-  console.log('Local-only model',model,selected.size,'bytes. Gateway checks passed.')
+  if(main)assert.deepEqual((await get(laptop+'/api/tags')).models.map(m=>m.name).sort(),[...config.models].sort())
+  if(model)console.log('Local-only model',model,selected.size,'bytes. Gateway checks passed.')
+  else console.log('No local model yet. Nomi will suggest one that fits this computer.')
   const uiPort=await availablePort(testing?13220:13219)
-  const classic=!hosting&&(interactive||process.argv.includes('--check-only'))&&!process.argv.includes('--text-only')
-  app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_LOCAL_MODELS:JSON.stringify(config.models),NOMI_WARMING:'1',PORT:String(uiPort),OLLAMA_MODEL:model,VISION_MODEL:vision,OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
+  app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_LOCAL_MODELS:JSON.stringify(config.models),NOMI_WARMING:'1',...(classic?{NOMI_HUB:JSON.stringify({origin:base??'',gpu:main?.gpu??null,store:ownStore||defaultStore(),engine:engineFile,keys:keyFile,library:library()})}:{}),PORT:String(uiPort),OLLAMA_MODEL:model,VISION_MODEL:vision||'',OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
+  app.on('message',async message=>{
+    if(message?.type!=='hub')return
+    const answer={type:'hub',id:message.id}
+    try{answer.result=await hubActions[message.op](message)}catch(e){answer.error=e.message;answer.code=e.code}
+    if(app.connected)app.send(answer)
+  })
   await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('Could not start Nomi')})])
   const ui='http://127.0.0.1:'+uiPort
   assert.equal((await fetch(ui+'/')).status,200)
   if(classic){
     assert.ok(Array.isArray(await get(ui+'/chats')))
-    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js',...((await get(ui+'/config')).services?['/student.js']:[])]){
+    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css',...((await get(ui+'/config')).services?['/student.js']:[])]){
       const asset=await fetch(ui+path)
       assert.equal(asset.status,200,'Missing '+path)
       await asset.arrayBuffer()
     }
   }else assert.equal((await fetch(ui+'/chats')).status,404)
-  assert.equal((await get(ui+'/config')).model,model)
+  assert.equal((await get(ui+'/config')).model,model||'')
   console.log(classic?'Nomi classic interface and local history ready.':'Nomi text interface and history isolation passed.')
   const target=testing?ui+'/test':presenting?ui+'/present':ui
   if(presenting){
@@ -160,7 +225,7 @@ try{
   if(tray){
     cancel.signal.throwIfAborted()
     console.log('NOMI_UI='+ui)
-    for(const child of [app,service])child.once('exit',()=>{
+    for(const child of [app,main?.child].filter(Boolean))child.once('exit',()=>{
       if(!cancel.signal.aborted){process.exitCode=1;requestStop()}
     })
   }
@@ -174,9 +239,9 @@ try{
   if(process.argv.includes('--check-only')){
     console.log('Startup check passed at '+ui)
   }else{
-    if(interactive)console.log('Warming the local model. This can take several minutes.')
+    if(interactive&&model)console.log('Warming the local model. This can take several minutes.')
     let device='CPU'
-    const prompts=interactive?['Reply with the word Ready.']:['Reply with the number only. What is 18 + 24?', 'En SQL, quelle clause filtre les groupes après GROUP BY ? Donne uniquement son nom.', 'Reply only with the number of minutes in two hours.']
+    const prompts=!model?[]:interactive?['Reply with the word Ready.']:['Reply with the number only. What is 18 + 24?', 'En SQL, quelle clause filtre les groupes après GROUP BY ? Donne uniquement son nom.', 'Reply only with the number of minutes in two hours.']
     for(const text of prompts){
       const start=performance.now()
       const r=await fetch(ui+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'rehearsal',temporary:true,messages:[{role:'user',content:text}]}),signal:AbortSignal.any([cancel.signal,AbortSignal.timeout(185000)])})
@@ -200,7 +265,7 @@ try{
       app.send({type:'placement',model,device,gpuMiB:Math.round(proc.size_vram/1048576),loadedMiB:Math.round(proc.size/1048576)})
       console.log(JSON.stringify({answer,firstMs:Math.round(first-start),totalMs,tokensPerSecond:Math.round(done.eval_count*1e10/done.eval_duration)/10,loadedMiB:Math.round(proc?.size/1048576),gpuMiB:Math.round(proc?.size_vram/1048576)}))
     }
-    if(presenting){
+    if(presenting&&model){
       // The first desk question loads the long prompt, the encoder and n8n. Do that before the audience arrives.
       const start=performance.now()
       const r=await fetch(ui+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'rehearsal',temporary:true,campus:true,messages:[{role:'user',content:'What do I need to collect my order?'}]}),signal:AbortSignal.any([cancel.signal,AbortSignal.timeout(60000)])}).then(async r=>r.ok&&(await r.text()).includes('"service"')).catch(()=>false)
@@ -208,6 +273,8 @@ try{
       console.log(r?'Print desk warmed up in '+((performance.now()-start)/1000).toFixed(1)+' s.':'The print desk warm-up did not finish. The first answer may be slow.')
     }
     app.send('ready')
+    // Everyday chats open at once. n8n starts behind them, so the first desk question does not wait for it.
+    if(classic&&interactive&&!presenting&&!testing)fetch(ui+'/prepare-services',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:cancel.signal}).then(r=>r.arrayBuffer()).catch(()=>{})
     const offline=(url,opts)=>{assert.ok(url.startsWith('http://127.0.0.1:11434/api/'));return fetch(url.replace('http://127.0.0.1:11434',base),opts)}
     if(hosting&&process.argv.includes('--share')){
       const {share}=await import('./connect.mjs')
@@ -239,12 +306,15 @@ try{
       await Promise.race([closed,sleep(8500,null,{ref:false})])
     }
     await stopChild(app)
-    if(started&&model&&service.exitCode===null){
-      const unload=await fetch(base+'/api/generate',{method:'POST',body:JSON.stringify({model,keep_alive:0}),signal:AbortSignal.timeout(12000)}).catch(()=>null)
-      if(unload?.ok)await unload.arrayBuffer()
-      else console.warn('Unload not confirmed. Stopping the private server.')
+    for(const {child,origin} of servers.filter(s=>s.child.exitCode===null)){
+      const loaded=await fetch(origin+'/api/ps',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null)
+      for(const m of loaded?.models??[]){
+        const unload=await fetch(origin+'/api/generate',{method:'POST',body:JSON.stringify({model:m.name,keep_alive:0}),signal:AbortSignal.timeout(12000)}).catch(()=>null)
+        if(unload?.ok)await unload.arrayBuffer()
+        else console.warn('Unload not confirmed. Stopping the private server.')
+      }
     }
-  }finally{await stopChild(service)}
+  }finally{for(const s of servers)await stopChild(s.child)}
 }
 console.log('Nomi stopped. Private server and interface closed.')
 if(interactive)process.exit(process.exitCode??0)

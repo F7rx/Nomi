@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#choose-your-models">Models</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#bonus-features">Bonus features</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
@@ -20,7 +21,7 @@
 
 Students queue at the library to ask what a print job costs, whether an order is ready, or why their pages came out streaked. Staff answer the same questions all day. Nomi answers them by voice, shows where each answer came from, and hands refunds and complaints to a person.
 
-Speech, language model, retrieval and workflow all run on one Windows PC. No account or API key is needed.
+Speech, language model, retrieval and workflow all run on one Windows PC. No account or API key is needed, and you can bring your own key if you prefer a cloud model.
 
 <p align="center">
   <img src="docs/images/demo.webp" alt="Nomi answers a spoken question, prices a print job and inspects a photo of a damaged page" width="100%">
@@ -55,32 +56,49 @@ flowchart LR
 
 <p align="center"><img src="docs/images/workflow.jpg" alt="The workflow on the n8n canvas" width="100%"></p>
 
-This is **deployment Option 1, fully local**. Setting a Gemini key adds **Option 2, hybrid**, where only the language model stage can use the cloud.
+This is **deployment Option 1, fully local**. Adding an API key gives **Option 2, hybrid**, where the language model, and speech to text if you turn it on, can use the cloud.
 
 | Stage | Technology |
 |---|---|
 | Speech to text | Whisper (ONNX), with voice activity detection in the browser |
 | Orchestration | n8n with an AI Agent node, called through a webhook |
-| Language and vision | Qwen3.5 9B on Ollama. Other models with tool support work too |
+| Language and vision | Qwen3.5 9B on Ollama. Other local models with tool support work too, or your own Gemini, OpenAI, Groq or OpenRouter key |
 | Retrieval | Five Markdown guides, MiniLM embeddings and keyword ranking |
 | Text to speech | Piper by default, Kokoro as an option |
 | Server and interface | Node.js, SQLite, plain HTML and JavaScript |
 
 ## Quick start
 
-You need Windows 10 or 11, [Node.js 24](https://nodejs.org/), [Ollama](https://ollama.com/download/windows) and Chrome or Edge. The default model was tested on a 12 GB GPU.
+You need Windows 10 or 11, [Node.js 24](https://nodejs.org/), [Ollama](https://ollama.com/download/windows) and Chrome or Edge. The default model was tested on a 12 GB GPU, and there are smaller setups for other computers.
 
 ```powershell
 git clone https://github.com/F7rx/ChatBot.git C:\Nomi
 cd C:\Nomi
-ollama pull qwen3.5:9b
 .\Setup-Nomi.cmd
 npm.cmd run present
 ```
 
-Setup downloads several GB of packages and speech models the first time. `npm run present` opens the print desk with a temporary database. Use `npm start` for everyday chats that are saved on your computer.
+Setup downloads several GB of packages and speech models the first time. When Nomi opens without a chat model, it checks your computer and offers to download one that fits.
 
-With less memory you can try `qwen3.5:4b`, which has not been evaluated here. See [Setup](docs/setup.md) for settings, Gemini and troubleshooting.
+`npm run present` opens the print desk with a temporary database. Use `npm start` for everyday chats that are saved on your computer.
+
+See [Setup](docs/setup.md) for settings, API keys and troubleshooting.
+
+## Choose your models
+
+Click the model name at the top left. Nomi reads your graphics card and memory, marks the setup that fits, and handles the downloads.
+
+<p align="center"><img src="docs/images/models.jpg" alt="The model page with setups for different computers" width="100%"></p>
+
+| Setup | Made for | Chat model | Listening | Voice |
+|---|---|---|---|---|
+| Light | Older laptops, no graphics card | Qwen 3.5 2B | Whisper Tiny | Piper |
+| Balanced | Most laptops, or 4 to 6 GB of graphics memory | Qwen 3.5 4B | Whisper Base | Piper |
+| **Studio** | 8 GB of graphics memory or more | **Qwen 3.5 9B** | Whisper Base | Piper |
+| Max | 24 GB of graphics memory | Qwen 3.6 27B | Whisper Large v3 Turbo | Kokoro |
+| Cloud | Any computer with internet | Your own API key | Local, or OpenAI or Groq | Local |
+
+You can also mix your own: switch between installed models, download any model from Ollama by name, measure its speed, and pick a listener and a voice separately. On the same 93 questions the 9B model passed 91, the 4B model 88 and the 2B model 78. The 27B model is untested. [Evaluation](docs/evaluation.md#smaller-models) has the details.
 
 ## Try it
 
@@ -123,7 +141,7 @@ Every question goes through the running system, and a turn passes only if the sp
 |---|---|
 | Questions used while building the rules | 91 of 93 |
 | Questions kept aside from tuning | **17 of 21** |
-| Automated tests | 152 of 152 |
+| Automated tests | 170 of 170 |
 | Sending a question to hearing the answer start | 1.4 to 2.3 seconds, with models loaded |
 
 [Evaluation](docs/evaluation.md) lists every miss and what is still untested.
@@ -133,7 +151,7 @@ Every question goes through the running system, and a turn passes only if the sp
 - **Accuracy.** The guides are small, and unusual wording can lead to a refusal. A reply that reuses a guide's words but changes their meaning could pass the check.
 - **Speech.** Tests used synthetic recordings. Accents and a noisy room will do worse, so the transcript is always visible and can be edited.
 - **Latency.** The first question after startup is slower while models load. One GPU answers one person at a time.
-- **Privacy.** Audio and photos stay on the computer. Saved chats are not encrypted. There is no student login, so real order data must not be connected yet.
+- **Privacy.** With local models, nothing leaves the computer. A cloud model receives your question, the guide passages and tool results, and cloud listening receives your recording. Both are off until you allow them. Photos always stay. Saved chats are not encrypted. There is no student login, so real order data must not be connected yet.
 - **Business.** A wrong pickup time costs a student a trip, which is why Nomi declines when unsure and staff keep every decision about money. All data in this repository is fictional.
 
 ## Project layout
@@ -143,6 +161,7 @@ Every question goes through the running system, and a turn passes only if the sp
 | `campus/` | The print desk: tools, rules, retrieval and [workflow.json](campus/workflow.json), the n8n export |
 | `campus/data/` | The knowledge base: Markdown guides, prices, orders and opening hours |
 | `public/` | Web interface |
+| `hub/` | The model page: setups, downloads, switching and API keys |
 | `remote/` | Launcher, model gateway and integration tests |
 | `optional/` | openWakeWord listener in Python |
 | `docs/` | Architecture, setup, evaluation and defense guide |

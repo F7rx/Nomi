@@ -2,7 +2,11 @@ import {existsSync} from 'node:fs'
 
 const shared=['../campus/ai.mjs','../campus/weights/kokoro/onnx/model_quantized.onnx','../campus/node_modules/kokoro-js/package.json'].every(f=>existsSync(new URL(f,import.meta.url)))
 export const installed=shared||['engine.mjs','kokoro/onnx/model_quantized.onnx','node_modules/kokoro-js/package.json'].every(f=>existsSync(new URL(f,import.meta.url)))
-export const voices=shared?(await import('../campus/piper.mjs').catch(()=>null))?.installedVoices()??[]:[]
+const piper=shared?await import('../campus/piper.mjs').catch(()=>null):null
+// Read again after a download, so a new voice works without a restart.
+export const voices=[]
+export function refreshVoices(){voices.splice(0,voices.length,...piper?.installedVoices()??[]);return voices}
+refreshVoices()
 let tail=Promise.resolve(),pending=0
 export async function voiceResponse(input,res,json){
   const {text,voice,rate}=input

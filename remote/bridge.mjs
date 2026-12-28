@@ -22,7 +22,8 @@ export function remote(url){
   if(u.protocol!=='https:'||!u.hostname.endsWith('.ts.net')||u.username||u.password||u.pathname!=='/'||u.search||u.hash)throw Error('Expected a private Tailscale Serve HTTPS origin')
   return u.origin
 }
-export function bridge({desktop,origin,key,models,request=fetch}){
+// `route` lets the launcher send one model to a second private Ollama.
+export function bridge({desktop,origin,route=()=>null,key,models,request=fetch}){
   if(!/^[a-f0-9]{64}$/i.test(key||''))throw Error('Set NOMI_BRIDGE_KEY to 32 random bytes encoded as hex')
   const expected=Buffer.from('Bearer '+key)
   return createServer(async(req,res)=>{
@@ -38,7 +39,7 @@ export function bridge({desktop,origin,key,models,request=fetch}){
     const stop=new AbortController()
     res.on('close',()=>stop.abort())
     try{
-      let body
+      let body,target=origin
       if(!tags){
         const chunks=[]
         let size=0
@@ -49,6 +50,7 @@ export function bridge({desktop,origin,key,models,request=fetch}){
         let data
         try{data=JSON.parse(Buffer.concat(chunks))}catch{return fail(400)}
         if(!models.includes(data?.model))return fail(403)
+        target=route(data.model)??origin
         if(path==='/api/embed'){
           if(!Array.isArray(data.input)||data.input.length>64||data.input.some(s=>typeof s!=='string'||s.length>3000))return fail(400)
           body=JSON.stringify({model:data.model,input:data.input})
@@ -60,7 +62,7 @@ export function bridge({desktop,origin,key,models,request=fetch}){
       }
       const headers={'Content-Type':'application/json'}
       if(!desktop)headers.Authorization='Bearer '+key
-      const r=await request(origin+path,{method:req.method,headers,body,redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(desktop?165000:175000)])})
+      const r=await request(target+path,{method:req.method,headers,body,redirect:'error',signal:AbortSignal.any([stop.signal,AbortSignal.timeout(desktop?165000:175000)])})
       if(!r.ok)return fail(r.status)
       res.setHeader('Cache-Control','no-store')
       if(tags){

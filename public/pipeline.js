@@ -52,7 +52,7 @@ export function traceState({service,stats={},pending,error}={}){
   const provider=String(service?.provider||(!provisional&&stats.provider)||'')
   const key=provider.toLowerCase()
   const policy=key==='rules'
-  const route=({ollama:'Local · Ollama',local:'Local',gemini:'Cloud · Gemini',rules:'Local · Policy gate'})[key]||provider
+  const route=({ollama:'Local · Ollama',local:'Local',gemini:'Cloud · Gemini',openai:'Cloud · OpenAI',groq:'Cloud · Groq',openrouter:'Cloud · OpenRouter',rules:'Local · Policy gate'})[key]||provider
   const status=error?'Interrupted':pending?'Working':service?'Campus reply':measured(stats.total)?'Chat reply':measured(stats.first)?'Responding':'No reply yet'
   const speech=stats.speech
   const stt=measured(speech?.ms)?speech.ms:get('stt')
