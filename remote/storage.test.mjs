@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {sentItems,findItems,without} from '../public/storage.js'
-import {listening,makeRoom} from './takeover.mjs'
+import {listening,makeRoom,trayApp} from './takeover.mjs'
 
 const root=new URL('../',import.meta.url)
 const chat=(id,messages,updated=1)=>({id,title:'Chat '+id,messages,updated})
@@ -78,6 +78,12 @@ test('a second window closes the first and waits for its ports',async t=>{
   assert.match(said.join(),/already open/)
   assert.equal(await listening(port),false)
   assert.equal(await makeRoom({ui:port,ports:[],enter:()=>assert.fail('nothing to close')}),false)
+})
+test('the tray app is noticed, because two models do not fit on one graphics card',{skip:process.platform!=='win32'},async()=>{
+  const answer=(error,out)=>trayApp((_,__,___,done)=>done(error,out))
+  assert.equal(await answer(null,'"Nomi.exe","31596","Console","1","46,000 K"\r\n'),true)
+  assert.equal(await answer(null,'INFO: No tasks are running which match the specified criteria.\r\n'),false)
+  assert.equal(await answer(Error('no tasklist'),''),false)
 })
 test('another program on a needed port gets a plain explanation',async t=>{
   const other=createServer().listen(0,'127.0.0.1')

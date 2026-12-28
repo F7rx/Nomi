@@ -143,7 +143,7 @@ Every question goes through the running system, and a turn passes only if the sp
 |---|---|
 | Questions used while building the rules | 100 of 101 |
 | Questions kept aside from tuning | **17 of 21** |
-| Automated tests | 202 of 202 |
+| Automated tests | 203 of 203 |
 | Sending a question to hearing the answer start | 1.4 to 2.3 seconds, with models loaded |
 
 [Evaluation](docs/evaluation.md) lists every miss and what is still untested.

@@ -99,6 +99,7 @@ Add login before showing orders, connect the real order system, test the microph
 
 - **Microphone or room noise:** use **Samples** to send a bundled recording, or type.
 - **n8n stops:** ask again. It restarts by itself in about 20 seconds.
+- **Very slow answers:** another Nomi or Ollama app is using the graphics card. Turn it off near the clock.
 - **Slow first answer:** the model is still loading. Wait until the console says that the print desk is warmed up.
 - **Nomi is already open:** press Enter in the new window. It closes the other one and continues.
 - **Port in use by another program:** Nomi names the port. It needs 5689, 5690 and 13221.

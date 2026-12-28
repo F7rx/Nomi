@@ -13,7 +13,7 @@ import {bridge} from './bridge.mjs'
 import {execute} from './telegram.mjs'
 import {performance} from 'node:perf_hooks'
 import {fileURLToPath} from 'node:url'
-import {makeRoom} from './takeover.mjs'
+import {makeRoom,trayApp} from './takeover.mjs'
 import {createInterface} from 'node:readline/promises'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:net'
@@ -83,6 +83,10 @@ if(testing){
   process.env.NOMI_PC_TEST='1'
   console.log('Main PC test. Separate test history. No laptop connection needed.')
 }
+// Two models do not fit on one graphics card. Answers then take up to a minute.
+async function warnAboutTray(){
+  if(interactive&&!hosting&&!testing&&!tray&&await trayApp())console.log('\n  WARNING: another Nomi app is running near the clock and makes this one very slow.\n  Right-click its icon there and choose “Turn off Nomi”.\n')
+}
 if(interactive&&!hosting&&!testing&&!tray){
   const keyboard=createInterface({input:process.stdin})
   try{
@@ -91,6 +95,7 @@ if(interactive&&!hosting&&!testing&&!tray){
     }})
   }catch(error){console.error('\n  '+error.message+'\n');process.exit(1)}
   finally{keyboard.close();process.stdin.pause()}
+  await warnAboutTray()
 }
 if(hosting&&!/^[a-f0-9]{64}$/i.test(process.env.NOMI_BRIDGE_KEY||''))throw Error('Configure NOMI_BRIDGE_KEY first. See README.md.')
 async function stopChild(child){
@@ -319,6 +324,7 @@ try{
         console.log('\n  On your laptop, open Chrome or Edge at:\n\n     '+laptopPage.url+'\n\n  n8n editor for the laptop: '+laptopPage.n8n+'/workflow/NomiCampusDesk01\n  Keep this computer on, awake and online until you are done.\n')
       }
       console.log(hosting?'Desktop ready on 127.0.0.1:3212. Keep this window open while using the laptop.':'Open '+target+' in your browser.')
+      await warnAboutTray()
       const rl=createInterface({input:process.stdin,output:process.stdout})
       rl.once('SIGINT',()=>rl.close())
       try{
