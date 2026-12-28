@@ -1,7 +1,7 @@
 /* The sidebar: chat history, the wake word and a live picture of what Nomi is doing. */
 body{--panel:274px}
 aside#sidebar{isolation:isolate;overflow:hidden auto;scrollbar-gutter:auto}
-#sidebar #collapse{display:none;position:absolute;right:12px;top:10px;margin:0}
+#sidebar #collapse{position:absolute;z-index:1;right:8px;top:6px;margin:0;width:30px;height:30px;min-height:0;padding:0;border-radius:9px}
 @media(min-width:801px){aside#sidebar{position:relative}}
 /* The banner reaches both edges and fades out, so it has no visible frame. */
 #sidebar .brand{position:relative;height:100px;min-height:0;margin:0 -16px 2px;padding:0;gap:12px;justify-content:center}
@@ -72,9 +72,9 @@ aside#sidebar{isolation:isolate;overflow:hidden auto;scrollbar-gutter:auto}
   @keyframes travel{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 }
 @media(max-width:1100px){body{--panel:250px}}
-@media(max-width:800px){#sidebar #collapse{display:flex}}
+@media(max-width:800px){#sidebar #collapse{width:40px;height:40px}}
 /* On a low window the history keeps its place and the extras shrink. */
-@media(max-height:820px){
+@media(max-height:920px){
   #pulse{height:104px}
   .profile{display:none}
   #sidebar .brand{height:70px}

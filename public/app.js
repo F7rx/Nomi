@@ -165,18 +165,24 @@ async function pollWarmup(){
 const account=config.email.split('@')[0]||'Local user'
 $('#account').textContent=present?'':config.email||account
 $('#avatar').textContent=present?'':account.split(/[. ]/).map(x=>x[0]).join('').slice(0,2).toUpperCase()
-// On a computer the sidebar always stays. On a phone it is a drawer.
+// On a computer the sidebar stays open until the student closes it, and that choice is
+// remembered. On a phone it is a drawer.
+const sidebarOpen=()=>!mobile()&&stored.nomiSidebar!=='closed'
 function sidebar(open){
-  open||=!mobile()
   document.body.classList.toggle('closed',!open)
   $('#sidebar').inert=!open
   $('main').inert=mobile()&&open
   $('#expand').setAttribute('aria-expanded',String(open))
 }
-sidebar(!mobile())
-matchMedia('(max-width:800px)').addEventListener('change',()=>sidebar(!mobile()))
-$('#expand').onclick=()=>{sidebar(true);$('#collapse').focus()}
-$('#collapse').onclick=$('#shade').onclick=()=>{sidebar(false);$('#expand').focus()}
+sidebar(sidebarOpen())
+matchMedia('(max-width:800px)').addEventListener('change',()=>sidebar(sidebarOpen()))
+function toggleSidebar(open){
+  if(!mobile())stored.nomiSidebar=open?'open':'closed'
+  sidebar(open)
+  $(open?'#collapse':'#expand').focus()
+}
+$('#expand').onclick=()=>toggleSidebar(true)
+$('#collapse').onclick=$('#shade').onclick=()=>toggleSidebar(false)
 function theme(){
   const light=prefs.theme==='light'
   document.body.classList.toggle('light',light)
@@ -534,7 +540,7 @@ function options(c){
 $('#more').onclick=()=>options(current)
 function shortcuts(){
   modal('Keyboard shortcuts')
-  const keys=[['Send','Enter'],['New line','Shift + Enter'],['Stop voice or reply','Esc'],['New chat','Ctrl + I'],['Search chats','Ctrl + K']]
+  const keys=[['Send','Enter'],['New line','Shift + Enter'],['Stop voice or reply','Esc'],['New chat','Ctrl + I'],['Search chats','Ctrl + K'],['Close or open the sidebar','Ctrl + B']]
   for(const [action,key] of keys)el('kbd',key,el('p',action,dialog))
 }
 $('#search').onclick=()=>{
@@ -759,6 +765,7 @@ document.onkeydown=e=>{
     wake.disable();if(!dialog.open||speaking)stop()
   }
   if(dialog.open)return
+  if(e.ctrlKey&&e.key==='b'){e.preventDefault();return toggleSidebar(document.body.classList.contains('closed'))}
   if(e.ctrlKey&&['k','i'].includes(e.key)){e.preventDefault();$(e.key==='i'?'#fresh':'#search').click()}
 }
 function clearFile(){

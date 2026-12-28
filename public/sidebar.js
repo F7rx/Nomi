@@ -60,7 +60,7 @@ function build(){
   art=new OffscreenCanvas(stage.width,stage.height);shine=new OffscreenCanvas(stage.width,stage.height)
   const pen=art.getContext('2d',{willReadFrequently:true})
   pen.scale(d,d)
-  const size=h*.6,type=size*.76
+  const size=Math.min(h*.6,w*.195),type=size*.76
   pen.font='620 '+type+'px Inter,Arial,sans-serif'
   pen.letterSpacing=-type*.045+'px'
   pen.textBaseline='middle'
@@ -151,7 +151,7 @@ function paint(){
 }
 function frame(now){
   raf=0
-  if(still()||document.hidden||dialog.open||!banner.offsetParent)return
+  if(still()||document.hidden||dialog.open||body.classList.contains('closed'))return
   raf=requestAnimationFrame(frame)
   if(now-last<32)return
   const dt=Math.min(.1,(now-last)/1000)
