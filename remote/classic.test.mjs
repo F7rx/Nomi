@@ -27,7 +27,7 @@ test('classic sidebar assets and local chat history survive a restart',async t=>
   const request=(path,body)=>fetch('http://127.0.0.1:13225'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
   const history=async()=> (await request('/chats')).json()
   await start()
-  assert.match(await (await request('/')).text(),/Recent chats/)
+  assert.match(await (await request('/')).text(),/Chat history/)
   for(const path of ['app.js','study.js','style.css','present','live.js','neural.js','wake.js','local-voice.js','icons.js','marked.js','inter.woff2','purify.js','highlight.js','pdf.js','worker.js','zip.js']){
     const res=await request('/'+path)
     assert.equal(res.status,200,path)

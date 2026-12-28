@@ -12,25 +12,34 @@
 <link rel="stylesheet" href="/pipeline.css">
 <link rel="stylesheet" href="/motion.css">
 <link rel="stylesheet" href="/hub.css">
+<link rel="stylesheet" href="/sidebar.css">
 <script defer src="/icons.js"></script>
 <script defer src="/purify.js"></script>
 <script defer src="/highlight.js"></script>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/motion.js"></script>
+<script type="module" src="/sidebar.js"></script>
 </head>
 <body>
 <aside id="sidebar" aria-label="Workspace">
   <div class="brand"><span class="mark"></span>Nomi<button id="collapse" title="Close sidebar"><i data-lucide="panel-left"></i></button></div>
   <button id="fresh" aria-keyshortcuts="Control+i"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
   <button id="search" aria-keyshortcuts="Control+k"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
-  <div class="workspace-label">Workspace</div>
   <button id="campus" hidden><i data-lucide="printer"></i>Campus desk<i data-lucide="chevron-right"></i></button>
-  <button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
-  <button id="study"><i data-lucide="graduation-cap"></i>Study desk</button>
-  <button id="library"><i data-lucide="library"></i>Library</button>
-  <button id="focusTimer"><i data-lucide="timer"></i>Focus timer</button>
-  <button id="recents" aria-expanded="true" aria-controls="history">Recent chats<i data-lucide="chevron-down"></i></button>
-  <nav id="history" aria-label="Recent chats"></nav>
+  <div class="tiles" role="group" aria-label="Workspace">
+    <button id="calendar"><i data-lucide="calendar-days"></i>Calendar</button>
+    <button id="study"><i data-lucide="graduation-cap"></i>Study</button>
+    <button id="library"><i data-lucide="library"></i>Library</button>
+    <button id="focusTimer"><i data-lucide="timer"></i>Timer</button>
+  </div>
+  <div class="workspace-label" id="recents">History<b id="chatCount" hidden></b></div>
+  <nav id="history" aria-label="Chat history"></nav>
+  <button id="jarvis" hidden aria-pressed="false"><span class="ear" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Hey Jarvis</strong><small role="status">Off</small></span></button>
+  <div id="pulse" aria-hidden="true">
+    <canvas></canvas>
+    <div class="route"><i data-lucide="mic"></i><s></s><i data-lucide="brain"></i><s></s><i data-lucide="volume-2"></i></div>
+    <strong></strong>
+  </div>
   <div class="utilities">
     <button id="present"><i data-lucide="presentation"></i>Present in new tab</button>
     <button id="settings"><i data-lucide="settings"></i>Settings</button>

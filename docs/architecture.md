@@ -24,7 +24,9 @@ Nomi is a cascading voice pipeline. Each stage does one job and hands plain data
 | Embeddings, photos, model gateway | [service.mjs](../campus/service.mjs) | Loopback only. Keeps the GPU, the model choice and any API key out of n8n |
 | Setups, downloads, switching, API keys | [hub/](../hub) | Only the launcher starts Ollama. Keys stay in the server process |
 | Speech in and out | [ai.mjs](../campus/ai.mjs), [piper.mjs](../campus/piper.mjs) | Local ONNX models |
-| Interface | [public/](../public) | Plain HTML, CSS and JavaScript with no build step. Decorative motion lives in `motion.js` and `motion.css`, follows the system's reduced motion setting and can be turned off in Settings |
+| Wake word | [jarvis.js](../public/jarvis.js) | openWakeWord in the page, so it hears the microphone of the device in front of you |
+| Laptop access | [laptop-share.mjs](../remote/laptop-share.mjs) | A checkpoint for the owner's Tailscale account. The local server still trusts only this computer |
+| Interface | [public/](../public) | Plain HTML, CSS and JavaScript with no build step. Decorative motion lives in `motion.js` and `sidebar.js`, follows the system's reduced motion setting and can be turned off in Settings |
 
 n8n's Ollama node points at the gateway instead of at Ollama directly. That is how switching models or using an API key works without editing the workflow.
 

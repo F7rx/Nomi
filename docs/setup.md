@@ -18,6 +18,7 @@ Clone to a short path such as `C:\Nomi`, because n8n installs a deep folder tree
 | `Setup-Nomi.cmd` | Installs locked packages, downloads speech and embedding models, imports the n8n workflow and runs the tests |
 | `npm start` | Opens Nomi with saved chats |
 | `npm run present` | Opens the print desk with a temporary database, for demos |
+| `npm run laptop` | The same demo, shown on your laptop through Tailscale. See [Present from a laptop](laptop.md) |
 | `npm test` | Runs the unit and integration tests |
 | `npm run evaluate` | Scores the live system. Add `-- --held-out` for the second question set. Close Nomi first |
 | `npm run workflow` | Rebuilds `campus/workflow.json` after a change to the rules or the build script |
@@ -95,6 +96,6 @@ The filter that blocks sensitive words in cloud questions is incomplete. Use fic
 
 These came from earlier versions and are not needed for the print desk.
 
-- [Wake word](wake.md): say "Hey Jarvis" to start a hands-free turn.
+- [Python wake word listener](wake.md#the-separate-python-listener): the same "Hey Jarvis" outside the browser.
 - [extras/](../extras): use a desktop's GPU from a laptop over a private connection, or chat through Telegram.
 - [desktop/](../desktop): build a small Windows launcher with a tray icon.

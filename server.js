@@ -137,13 +137,17 @@ assets['/samples/damaged-print.jpg']='samples/damaged-print.jpg'
 for(const sample of ['pickup','quote','revise','order','refund']){
   assets['/samples/'+sample+'.wav']='samples/'+sample+'.wav'
 }
-for(const file of ['hub.js','hub.css','logos.js','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
+for(const file of ['jarvis.js','sidebar.js','sidebar.css','hub.js','hub.css','logos.js','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
   assets['/'+file]='public/'+file
 }
 // The voice detector runs in the page. Its runtime comes with the speech packages.
 const detector={'/vad.js':'public/vad.js','/vad.onnx':'campus/weights/vad/onnx/model.onnx',...Object.fromEntries(['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'].map(f=>['/'+f,'campus/node_modules/onnxruntime-web/dist/'+f]))}
 for(const [path,file] of Object.entries(detector))if(existsSync(file))assets[path]=file
 const voiceDetector=Object.keys(detector).every(path=>assets[path])
+// openWakeWord in the page, on the same runtime.
+const wakeFiles={'/wake-mel.onnx':'melspectrogram','/wake-embed.onnx':'embedding_model','/wake-jarvis.onnx':'hey_jarvis_v0.1'}
+const wakeWord=voiceDetector&&Object.values(wakeFiles).every(f=>existsSync('campus/weights/wake/'+f+'.onnx'))
+if(wakeWord)for(const [path,file] of Object.entries(wakeFiles))assets[path]='campus/weights/wake/'+file+'.onnx'
 if(pcTest)assets['/test']='public/test.html'
 if(textOnly){
   for(const path of Object.keys(assets))if(!['/black.png','/white.png','/local-voice.js'].includes(path))delete assets[path]
@@ -169,9 +173,11 @@ export const server = createServer(async (req,res)=>{
       if(Object.hasOwn(assets,url)){
         const type = {wav:'audio/wav',html:'text/html',mjs:'text/javascript',js:'text/javascript',css:'text/css',png:'image/png',jpg:'image/jpeg',woff2:'font/woff2',wasm:'application/wasm',onnx:'application/octet-stream'}[assets[url].split('.').pop()]
         res.setHeader('Content-Type',type)
+        // Large files that only change with an update. A laptop fetches them once a day.
+        if(/\.(?:wasm|onnx|woff2)$/.test(url))res.setHeader('Cache-Control','private, max-age=86400')
         return res.end(readFileSync(assets[url]))
       }
-      if(url==='/config') return json(textOnly?{model,remote:process.env.OLLAMA_PORT==='11435'}:{model,models,hybrid,vad:voiceDetector,hub:!!hub,providers:keys?.view().filter(p=>p.connected).map(({id,name,speech})=>({id,name,speech}))??[],gemini:cloud?providers.gemini:null,speechModels,kokoro,voices:voiceRoute?.voices??[],...(services?{services:true}:{}),...(pcTest?{pcTest:true}:{}),vision,embed:classic?(services?'MiniLM':null):embed,remote:process.env.OLLAMA_PORT==='11435',warming,email:process.env.SCHOOL_EMAIL||'',clientId:process.env.MS_CLIENT_ID||''})
+      if(url==='/config') return json(textOnly?{model,remote:process.env.OLLAMA_PORT==='11435'}:{model,models,hybrid,vad:voiceDetector,wakeWord,hub:!!hub,providers:keys?.view().filter(p=>p.connected).map(({id,name,speech})=>({id,name,speech}))??[],gemini:cloud?providers.gemini:null,speechModels,kokoro,voices:voiceRoute?.voices??[],...(services?{services:true}:{}),...(pcTest?{pcTest:true}:{}),vision,embed:classic?(services?'MiniLM':null):embed,remote:process.env.OLLAMA_PORT==='11435',warming,email:process.env.SCHOOL_EMAIL||'',clientId:process.env.MS_CLIENT_ID||''})
       if(url==='/records')return json(records())
       if(url==='/health'){
         if(hybrid)return json({models:[],hybrid:true})

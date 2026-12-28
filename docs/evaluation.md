@@ -90,9 +90,9 @@ Speech starts after the first phrase. In recorded browser sessions, first audio 
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 182 of 182 |
-| Same tests in a fresh clone | 182 of 182 |
-| openWakeWord listener, including real detection on recordings | 4 of 4 |
+| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 190 of 190 |
+| Same tests in a fresh clone | 190 of 190 |
+| openWakeWord listener in Python, including real detection on recordings | 4 of 4 |
 
 ## Models and API keys
 
@@ -144,6 +144,19 @@ It still hears short words from real people: "stop" in 146 of 150 recordings, "y
 With loud speakers and no echo cancellation at all, Nomi did not interrupt itself, but its replies paused for a moment and the start of a question was sometimes lost. Use headphones if your browser cannot cancel echo.
 
 ## Hands-free voice
+
+The wake word now runs in the page. Its scores were compared with the Python library on 18 synthetic recordings: 12 of "Hey Jarvis" in six voices, and six other phrases such as "Hey Travis, how are you today?". Every "Hey Jarvis" woke it once, nothing else did, and the scores differed by at most 0.004. Each 80 ms of sound takes about 3 ms to score on this computer.
+
+| Check in Chrome, with a simulated microphone | Result |
+|---|---|
+| "Hey Travis" | Stays asleep |
+| "Hey Jarvis", a question and a follow-up without the name | Both answered |
+| Silence | Asleep again after 7.2 seconds, and wakes again on the next "Hey Jarvis" |
+| The same through a real Tailscale connection, and through the checkpoint on an HTTPS page with a test certificate | Same results |
+
+It has not been measured with people speaking in a noisy room, or from a second computer.
+
+### The separate Python listener
 
 Recorded speech was played into a virtual audio cable, which Windows treats as a real microphone. Chrome and the unmodified openWakeWord listener both recorded from it.
 

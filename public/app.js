@@ -8,8 +8,9 @@ import {createPipeline} from './pipeline.js'
 import {audioDesk,speechInput} from './audio-desk.js'
 import {marked} from '/marked.js'
 import {workspace} from './study.js'
-import {memoryRequest,command,semantic,chatDrafts,searchChats} from './logic.js'
+import {memoryRequest,command,semantic,chatDrafts,searchChats,tabHistory} from './logic.js'
 import {capture,extract} from './library.js'
+const present=window.location.pathname==='/present'
 const $=s=>document.querySelector(s)
 const el=(tag,text,parent)=>{
   const item=document.createElement(tag)
@@ -32,7 +33,7 @@ let chats=[], current, busy, attachment='', timer, listening, speaking, voice=fa
 // A voice chat works like a call: it keeps listening after each answer until the
 // student ends it, and a new question can cut into the answer.
 let interruptVoiceChat=(()=>{try{return localStorage.nomiBargeIn!=='off'}catch{return true}})(),replyMic=null
-let call=false,quietTurns=0
+let call=false,quietTurns=0,awake=false
 let image='',lastStats={},followup
 let attachmentName='',readingFile=null
 const drafts=chatDrafts()
@@ -48,7 +49,11 @@ function jumpToEnd(){
 latest.onclick=jumpToEnd
 log.addEventListener('scroll',updateLatest,{passive:true})
 new ResizeObserver(updateLatest).observe(log)
+// Chats of a presentation live in this tab. They survive a reload and are gone when
+// the tab closes, so they never mix with the saved chats on this computer.
+const tabChats=present?tabHistory(window.sessionStorage):null
 async function api(path,data){
+  if(tabChats&&Object.hasOwn(tabChats,path))return tabChats[path](data)
   const res=await fetch('/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
   if(!res.ok) throw Error('Request failed')
   return res.json()
@@ -69,7 +74,6 @@ if(config.kokoro){
   document.addEventListener('pointerdown',unlock,{once:true})
   document.addEventListener('keydown',unlock,{once:true})
 }
-const present=window.location.pathname==='/present'
 document.body.classList.toggle('present',present)
 document.body.classList.toggle('calm',prefs.effects==='off')
 const connection=$('#connection')
@@ -121,9 +125,10 @@ $('#fullscreen').onclick=async()=>{
 }
 $('#resetDemo').onclick=()=>{
   if(busy)return notice('Stop the current reply first.')
-  if(current.messages.length||input.value||attachment){
+  if(chats.length||current.messages.length||input.value||attachment){
     modal('Clear this presentation?')
-    option('Clear and start again',()=>openChat(),'rotate-ccw')
+    el('p','This removes the chats in this tab.',dialog)
+    option('Clear and start again',async()=>{tabChats?.clear();drafts.clear();openChat(null,true);await refresh()},'rotate-ccw')
   }else openChat()
 }
 
@@ -140,21 +145,18 @@ async function pollWarmup(){
 const account=config.email.split('@')[0]||'Local user'
 $('#account').textContent=present?'':config.email||account
 $('#avatar').textContent=present?'':account.split(/[. ]/).map(x=>x[0]).join('').slice(0,2).toUpperCase()
+// On a computer the sidebar always stays. On a phone it is a drawer.
 function sidebar(open){
+  open||=!mobile()
   document.body.classList.toggle('closed',!open)
-  $('#sidebar').inert=!open||present
-  $('main').inert=mobile()&&open&&!present
+  $('#sidebar').inert=!open
+  $('main').inert=mobile()&&open
   $('#expand').setAttribute('aria-expanded',String(open))
 }
 sidebar(!mobile())
 matchMedia('(max-width:800px)').addEventListener('change',()=>sidebar(!mobile()))
 $('#expand').onclick=()=>{sidebar(true);$('#collapse').focus()}
 $('#collapse').onclick=$('#shade').onclick=()=>{sidebar(false);$('#expand').focus()}
-$('#recents').onclick=event=>{
-  const history=$('#history')
-  history.hidden=!history.hidden
-  event.currentTarget.setAttribute('aria-expanded',String(!history.hidden))
-}
 function theme(){
   const light=prefs.theme==='light'
   document.body.classList.toggle('light',light)
@@ -380,12 +382,18 @@ function option(label,fn,symbol){
   render()
   return b
 }
+/** The picture beside a chat shows what its last answer was about. */
+function topicIcon(c){
+  const kind=c.messages.findLast(m=>m.service)?.service.kind
+  return {quote:'calculator',lookup:'package-check',hours:'clock',ticket:'ticket',handoff:'shield-alert',policy:'book-open',plan:'graduation-cap'}[kind]??(c.messages.some(m=>m.hadImage)?'image':'message-circle')
+}
 function historyList(parent,items){
   parent.replaceChildren()
   if(!items.length) el('p',parent===$('#history')?'No chats yet':'No matching chats',parent)
   for(const {chat:c,index,snippet} of items){
     const latestChat=()=>c.id===current.id?current:unsavedBranches.get(c.id)||chats.find(chat=>chat.id===c.id)
     const row=el('div','',parent)
+    row.dataset.chat=c.id
     if(c.id===current?.id)row.className='current'
     const open=button(row,c.title,()=>{
       const show=()=>{
@@ -408,6 +416,7 @@ function historyList(parent,items){
     if(parent.id==='history'){
       open.title=c.title
       open.dir='auto'
+      open.insertAdjacentHTML('afterbegin',icon(topicIcon(c)))
     }
     if(snippet)el('small',snippet,open)
     if(drafts.has(c.id))el('span','Draft',row).className='draft-tag'
@@ -417,6 +426,8 @@ function historyList(parent,items){
   render()
 }
 function recentChats(){
+  $('#chatCount').textContent=chats.length
+  $('#chatCount').hidden=!chats.length
   historyList($('#history'),[...unsavedBranches.values(),...chats].map(chat=>({chat})))
 }
 let refreshNumber=0
@@ -437,8 +448,6 @@ function options(c){
   if(!c)return notice('This chat is no longer available.')
   if(busy && current.id===c.id)return notice('Stop the reply before editing this chat.')
   modal('Chat options')
-  // Presentation mode has no sidebar, so Settings is out of reach there.
-  if(present)effectsOption()
   if(c.branch&&!c.temporary){
     option('Discard branch draft',()=>{
       modal('Discard this branch?')
@@ -453,10 +462,8 @@ function options(c){
     return
   }
   if(!c.messages.length){
-    if(!present){
-      option(current.temporary?'Leave temporary chat':'Start temporary chat',()=>$('#private').click(),'message-circle-dashed')
-      option('Search chats',()=>$('#search').click(),'search')
-    }
+    if(!present)option(current.temporary?'Leave temporary chat':'Start temporary chat',()=>$('#private').click(),'message-circle-dashed')
+    option('Search chats',()=>$('#search').click(),'search')
     option('Keyboard shortcuts',shortcuts,'keyboard')
     return
   }
@@ -504,12 +511,10 @@ function options(c){
 $('#more').onclick=()=>options(current)
 function shortcuts(){
   modal('Keyboard shortcuts')
-  const keys=[['Send','Enter'],['New line','Shift + Enter'],['Stop voice or reply','Esc']]
-  if(!present)keys.push(['New chat','Ctrl + I'],['Search chats','Ctrl + K'])
+  const keys=[['Send','Enter'],['New line','Shift + Enter'],['Stop voice or reply','Esc'],['New chat','Ctrl + I'],['Search chats','Ctrl + K']]
   for(const [action,key] of keys)el('kbd',key,el('p',action,dialog))
 }
 $('#search').onclick=()=>{
-  if(present)return
   modal('Search chats')
   const q=el('input','',dialog), results=el('nav','',dialog)
   q.placeholder='Search titles and messages'
@@ -605,7 +610,7 @@ function message(m,index=current.messages.length-1){
     button(bar,'',async()=>{await navigator.clipboard.writeText(m.content);notice('Copied')},'copy').title='Copy'
     if(!current.temporary)button(bar,'',()=>branch(current,index+1),'git-branch').title='Branch here'
     if(index>0)button(bar,'',()=>retryReply(index),'refresh-cw').title=current.temporary?'Regenerate':'Regenerate in new branch'
-    if(!current.temporary&&index>0){
+    if(!current.temporary&&!present&&index>0){
       button(bar,'',()=>{
         const question=current.messages[index-1].content.split('\n')[0]
         const answer=content.innerText.replace(/^Copy code\s*$/gm,'').trim()
@@ -647,11 +652,10 @@ function openChat(c,discard=false){
   stop()
   lastStats={}
   voiceDesk.reset()
-  $('#metrics').textContent=present?'Presentation · Temporary chat':'Nomi can make mistakes. Check important information.'
+  $('#metrics').textContent=present?'Presentation · Chats stay in this tab':'Nomi can make mistakes. Check important information.'
   dialog.close()
   if(mobile())sidebar(false)
   current=c||{id:crypto.randomUUID(),messages:[],title:''}
-  if(present)current.temporary=true
   const last=current.messages.at(-1)
   campus=!!student&&(present||last?.service?.topic==='print')
   pipeline.hideGuide()
@@ -661,7 +665,7 @@ function openChat(c,discard=false){
   $('#private').classList.toggle('active',!!current.temporary)
   $('#private').setAttribute('aria-pressed',String(!!current.temporary))
   $('#private').title=current.temporary?'Leave temporary chat':'Start temporary chat'
-  if(current.temporary&&!present)$('#metrics').textContent='Temporary chat · No history or saved memories'
+  if(current.temporary)$('#metrics').textContent='Temporary chat · No history or saved memories'
   log.tabIndex=current.messages.length?0:-1
   log.replaceChildren()
   current.messages.forEach(message)
@@ -716,12 +720,12 @@ input.onkeydown=e=>{
 }
 document.onkeydown=e=>{
   if(e.key==='Escape'){
+    if(jarvis&&!call&&!busy&&!speaking&&!dialog.open)setJarvis(false)
     if(studioPanel.external){studioPanel.external=false;notice('Wake companion disabled in this tab.')}
     if(!dialog.open&&mobile()&&!document.body.classList.contains('closed'))return $('#collapse').click()
     wake.disable();if(!dialog.open||speaking)stop()
   }
   if(dialog.open)return
-  if(present&&e.ctrlKey&&['k','i'].includes(e.key)){e.preventDefault();return}
   if(e.ctrlKey&&['k','i'].includes(e.key)){e.preventDefault();$(e.key==='i'?'#fresh':'#search').click()}
 }
 function clearFile(){
@@ -815,9 +819,9 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     }
     return desk.edit(memory,()=>{input.value='';update();notice('Saved to personal memory.')})
   }
-  const requested=!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
+  const requested=!present&&!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
   if(requested)return desk.edit(requested,()=>{input.value='';update();notice('Saved')})
-  if(!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
+  if(!present&&!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
   if(campus&&(attachment||text.length>400))return notice('Ask the print desk a question under 400 characters. You can attach one photo.')
   if(engine.mode!=='local'){
     if(attachment||image||handsFree&&!studioPanel.consent)return notice('Choose a local model for hands-free chat or documents.')
@@ -919,7 +923,7 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   }
   try{
     if(!c.temporary){await api('save',c);await refresh()}
-    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:c.temporary,messages:context(c.messages),image:shot,replyLanguage,spoken:auto,readAloud:!!audio,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
+    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:present||c.temporary,messages:context(c.messages),image:shot,replyLanguage,spoken:auto,readAloud:!!audio,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
     if(!res.ok){const why=await res.json().catch(()=>({}));if(why.error==='cloud')cloudError=why.status;throw Error()}
     let buffer=''
     for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
@@ -971,7 +975,8 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
       await api('save',c)
       await refresh()
       if(!answer.incomplete&&!answer.service&&!handsFree&&engine.mode==='local'&&stats.first&&c.messages.length===2&&!task.signal.aborted){
-        api('title',{...c,engine}).then(async()=>{
+        api('title',{...c,engine}).then(async({title})=>{
+          tabChats?.rename({id:c.id,title})
           await refresh()
           const saved=chats.find(x=>x.id===c.id)
           if(saved&&current.id===c.id)current.title=saved.title
@@ -985,7 +990,8 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
 let voiceAttempt=0
 function endCall(message){
   if(!call)return
-  call=false
+  call=awake=false
+  showJarvis()
   quietTurns=0
   student?.freeMicrophone()
   if(message)notice(message)
@@ -1005,7 +1011,7 @@ function listenAgain(delay=120){
 /** Phrases that control the chat instead of asking something. Returns true when handled. */
 function controlPhrase(text){
   const command=voiceCommand(text)
-  if(command==='off'||command==='standby'){endCall('Voice chat ended.');update();return true}
+  if(command==='off'||command==='standby'){endCall(awake?'Asleep again. Say “Hey Jarvis” to continue.':'Voice chat ended.');update();return true}
   if(pauseRequest(text)||command==='cancel'){listenAgain();return true}
   if(command==='mute'||command==='unmute'){setReadAloud(command==='unmute');listenAgain();return true}
   if(command==='repeat'){
@@ -1206,11 +1212,13 @@ async function listen(auto,file){
         if(listening!==turn)return
         listening=null
         // Silence does not end a call. After about a minute the microphone closes by itself.
-        if(call&&/^(?:No clear speech|The recording is too short)/.test(msg)&&++quietTurns<8)return listenAgain(0)
-        const silent=quietTurns>=8
+        // After “Hey Jarvis” one silent turn of about seven seconds is enough to go back to sleep.
+        const patience=awake?1:8,slept=awake
+        if(call&&/^(?:No clear speech|The recording is too short)/.test(msg)&&++quietTurns<patience)return listenAgain(0)
+        const silent=quietTurns>=patience
         endCall()
         update()
-        notice(silent?'Voice chat ended after a minute of silence.':msg)
+        notice(silent?slept?'Asleep again. Say “Hey Jarvis” to continue.':'Voice chat ended after a minute of silence.':msg)
       }
     })
     listening=turn
@@ -1511,8 +1519,8 @@ $('#settings').onclick=()=>{
   if(!present&&!current.temporary&&!campus&&engine.mode==='local')option('Personal memory',desk.memory,'brain')
   option('Keyboard shortcuts',shortcuts,'keyboard')
   option('System health & performance',health,'activity')
-  option('Study desk',desk.home,'graduation-cap')
-  option('School calendar',()=>$('#calendar').click(),'calendar-days')
+  if(!present)option('Study desk',desk.home,'graduation-cap')
+  if(!present)option('School calendar',()=>$('#calendar').click(),'calendar-days')
   option(wake.enabled?'Turn off Hey Nomi':'Set up Hey Nomi',wakeButton.onclick,'mic')
 }
 let auth
@@ -1817,12 +1825,65 @@ $('#pipeline').onclick=()=>pipeline.open()
 $('#deskGuide button').onclick=()=>pipeline.open('tests')
 const examples=['What do I need to collect my order?','How much for 40 black and white pages?','Check order 1042.']
 document.querySelectorAll('#deskIdeas button:not(#badPrint)').forEach((node,i)=>node.onclick=()=>campusPrompt(examples[i]))
+// "Hey Jarvis" runs openWakeWord in this page. It wakes a normal voice chat, which goes
+// back to sleep after a short silence. The phrase is needed again after that.
+let jarvis=null,jarvisStarting=0
+const jarvisButton=$('#jarvis')
+function showJarvis(problem=''){
+  const state=jarvisStarting?'starting':!jarvis?'off':awake?'awake':'asleep'
+  jarvisButton.dataset.state=state
+  jarvisButton.setAttribute('aria-pressed',String(!!jarvis))
+  jarvisButton.querySelector('small').textContent=problem||{starting:'Starting…',off:'Off · click to turn on',awake:'Awake · just talk',asleep:'Asleep · say the name'}[state]
+  jarvisButton.title=jarvis?'Turn off hands-free voice':'Listen for “Hey Jarvis” on this device'
+}
+async function setJarvis(on){
+  if(!on){
+    jarvisStarting=0
+    jarvis?.close()
+    jarvis=null
+    return showJarvis()
+  }
+  if(jarvis||jarvisStarting)return
+  if(engine.mode!=='local'&&!studioPanel.consent)return notice('Choose a local model to use the wake word.')
+  wake.disable()
+  studioPanel.external=false
+  const token=jarvisStarting=performance.now()
+  showJarvis()
+  try{
+    const {wakeListener}=await import('./jarvis.js')
+    const ears=await wakeListener({
+      microphone:student.microphoneNode,
+      paused:()=>call||!!busy||!!listening||!!speaking||!!followup||document.hidden||dialog.open,
+      onWake(){
+        if(warming||offline||hasDraft()||Date.now()-lastPlayback<1200)return
+        voice=call=awake=true
+        quietTurns=0
+        showJarvis()
+        listen(true)
+      },
+      onLost(){jarvis=null;showJarvis('The microphone was disconnected')}
+    })
+    if(jarvisStarting!==token)return ears.close()
+    jarvis=ears
+    jarvisStarting=0
+    showJarvis()
+  }catch(error){
+    if(jarvisStarting!==token)return
+    jarvisStarting=0
+    showJarvis(error.name==='NotAllowedError'?'Microphone not allowed':'Could not start')
+  }
+}
+jarvisButton.hidden=!config.wakeWord||!student||!navigator.mediaDevices?.getUserMedia
+document.body.classList.toggle('has-jarvis',!jarvisButton.hidden)
+jarvisButton.onclick=()=>setJarvis(!jarvis)
+window.addEventListener('pagehide',()=>jarvis?.close())
+showJarvis()
 let powerSocket
 function watchPower(){
   if(powerSocket||!window.WebSocket)return
-  const socket=powerSocket=new WebSocket('ws://'+location.host+'/wake')
+  const socket=powerSocket=new WebSocket(location.origin.replace(/^http/,'ws')+'/wake')
   socket.onmessage=event=>{
-    if(event.data!=='wake'||!studioPanel.external||engine.mode!=='local'||document.hidden||!document.hasFocus()||
+    if(event.data!=='wake'||!studioPanel.external||jarvis||engine.mode!=='local'||document.hidden||!document.hasFocus()||
        busy||warming||offline||listening||speaking||followup||dialog.open||hasDraft()||Date.now()-lastPlayback<1800)return
     listen(true)
   }
@@ -1847,7 +1908,7 @@ showVision()
 if(config.hub){studioPanel.welcome($('#setupCard'));studioPanel.sync()}
 pollWarmup()
 checkLink()
-if(!present)await refresh()
+await refresh()
 if(chats[0]?.messages.at(-1)?.role==='user'){
   const interrupted=chats[0]
   modal('Unfinished message')

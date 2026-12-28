@@ -1,6 +1,9 @@
 import {voiceActivity,mono16k,decodeRecording,transcribe} from './audio-desk.js'
 import {voiceModel,speechDetector} from './vad.js'
 
+// On a laptop the editor is shared beside the page. See remote/laptop-share.mjs.
+export const editorUrl=()=>(location.protocol==='https:'?'https://'+location.hostname+':8443':'http://127.0.0.1:5689')+'/workflow/NomiCampusDesk01'
+
 // Render verified results as native chat content. Never interpolate the model into HTML.
 const add=(parent,tag,text,cls)=>{
  const el=document.createElement(tag)
@@ -99,7 +102,7 @@ export function menu({modal,option,el,dialog,api,draft}){
  api('prepare-services',{}).then(()=>{
   status.textContent='Local workflow ready. '
   const a=el('a','View n8n workflow ↗',status)
-  a.href='http://127.0.0.1:5689/workflow/NomiCampusDesk01'
+  a.href=editorUrl()
   a.target='_blank';a.rel='noopener'
  }).catch(()=>{status.textContent='Student services unavailable. Check the launcher. Regular chat still works.'})
 }
@@ -127,7 +130,7 @@ if(typeof AudioWorkletProcessor!=='undefined'){
   })
 }
 
-async function microphoneNode(ctx,receive){
+export async function microphoneNode(ctx,receive){
   if(ctx.audioWorklet&&globalThis.AudioWorkletNode){
     await ctx.audioWorklet.addModule(import.meta.url)
     const node=new AudioWorkletNode(ctx,'nomi-microphone',{channelCount:1,channelCountMode:'explicit'})

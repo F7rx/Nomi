@@ -3,7 +3,8 @@
 //   node campus/models.mjs --multilingual  adds French and Arabic
 //   node campus/models.mjs --small --turbo adds the larger Whisper models
 // The model page in Nomi uses the same packs through download().
-import {mkdirSync,existsSync,renameSync,rmSync,statSync} from 'node:fs'
+import {mkdirSync,existsSync,renameSync,rmSync,statSync,readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {spawn} from 'node:child_process'
 import {dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -20,23 +21,29 @@ export const packs={
   small:pack('speech-small','Xenova/whisper-small',whisper),
   turbo:pack('speech-turbo','onnx-community/whisper-large-v3-turbo',whisper,'360ebcde2559d60bb474678be3c1de9ef347d01a'),
   vad:pack('vad','onnx-community/silero-vad',['onnx/model.onnx'],'e71cae966052b992a7eca6b17738916ce0eca4ec'),
+  // openWakeWord's own release. The digests are the ones optional/wake.py checks.
+  wake:{...pack('wake','',['melspectrogram.onnx','embedding_model.onnx','hey_jarvis_v0.1.onnx']),base:'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/',digests:{
+    'melspectrogram.onnx':'ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f',
+    'embedding_model.onnx':'70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f',
+    'hey_jarvis_v0.1.onnx':'94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb'}},
   kokoro:pack('kokoro','onnx-community/Kokoro-82M-v1.0-ONNX',[...common,'onnx/model.onnx']),
   ...Object.fromEntries(Object.entries(voices).map(([id,path])=>[id,pack('piper','rhasspy/piper-voices',[path+'.onnx',path+'.onnx.json',dirname(path)+'/MODEL_CARD'])]))
 }
 const weights=fileURLToPath(new URL('./weights/',import.meta.url))
 
-function fetchFile({repo,revision,folder},file,signal){
+function fetchFile({repo,revision,folder,base,digests},file,signal){
   const path=weights+folder+'/'+file,part=path+'.part'
   mkdirSync(dirname(path),{recursive:true})
   const windows=process.platform==='win32'
   return new Promise((resolve,reject)=>{
     const curl=spawn(windows?'curl.exe':'curl',[...(windows?['--ssl-revoke-best-effort']:[]),'-fsSL','--retry','3','--speed-limit','1000','--speed-time','60',
-      '-o',part,'https://huggingface.co/'+repo+'/resolve/'+revision+'/'+file],{windowsHide:true,stdio:'ignore',signal})
+      '-o',part,(base??'https://huggingface.co/'+repo+'/resolve/'+revision+'/')+file],{windowsHide:true,stdio:'ignore',signal})
     curl.on('error',reject)
     curl.on('exit',code=>{
       if(code!==0)return reject(Error('Download failed: '+file))
       const size=statSync(part).size
       if(size<(file.endsWith('onnx')?1000000:2))return reject(Error('Incomplete '+file))
+      if(digests&&createHash('sha256').update(readFileSync(part)).digest('hex')!==digests[file])return reject(Error('Unexpected contents in '+file))
       renameSync(part,path)
       resolve(size)
     })
@@ -60,6 +67,6 @@ if(import.meta.main){
   if(flag('encoder-only')&&(flag('multilingual')||flag('turbo')))throw Error('Choose either --encoder-only or --multilingual')
   const ids=flag('encoder-only')?['encoder']:
     flag('multilingual')||flag('turbo')?['base',...(flag('turbo')?['turbo']:[]),...(flag('small')?['small']:[]),...Object.keys(voices)]:
-    ['encoder','vad','small','base.en','tiny.en','kokoro','en_lessac']
+    ['encoder','vad','wake','small','base.en','tiny.en','kokoro','en_lessac']
   for(const id of ids)await download(id,{onFile:(file,bytes)=>console.log(file,bytes)})
 }

@@ -1,4 +1,5 @@
 // Campus desk uses the same modal as Settings so opening the drawer also pauses wake detection.
+import {editorUrl} from './student.js'
 export const scenarios=[
   {id:'pickup',title:'Pickup policy',icon:'book-open',
    prompts:['What do I need to collect my order?'],
@@ -441,7 +442,7 @@ function workflow(root,prepare,fresh){
   add(info,'code','POST http://127.0.0.1:5689/webhook/nomi-campus')
   add(info,'p','n8n runs the guardrail, guide search, agent, tools, memory and grounding check. Refunds and overrides go to staff without reaching the model.')
   const link=add(info,'a','Open the workflow in n8n')
-  link.href='http://127.0.0.1:5689/workflow/NomiCampusDesk01'
+  link.href=editorUrl()
   link.target='_blank'
   link.rel='noopener'
   if(!prepare)return

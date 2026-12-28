@@ -12,6 +12,7 @@
     "test": "node --test remote/*.test.mjs campus/test/*.test.mjs",
     "start": "node remote/rehearse.mjs --open",
     "present": "node remote/rehearse.mjs --open --present",
+    "laptop": "node remote/rehearse.mjs --open --present --laptop --no-browser",
     "hybrid": "node server.js --classic --hybrid",
     "samples": "node tools/samples.mjs",
     "check:release": "node tools/check-release.mjs",

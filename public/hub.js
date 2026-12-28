@@ -323,7 +323,7 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
         return c
       }
       toggle('Read replies aloud',readAloud.get(),readAloud.set)
-      toggle('Listen for the wake companion',state.external,v=>{state.external=v;if(v)notice('Wake companion enabled in this tab. Escape disables it.')},'Optional. Say “Hey Jarvis” and wait for Listening.').disabled=engine.mode!=='local'
+      toggle(config.wakeWord?'Use the separate wake companion':'Listen for the wake companion',state.external,v=>{state.external=v;if(v)notice('Wake companion enabled in this tab. Escape disables it.')},config.wakeWord?'The Python program from docs/wake.md. The Hey Jarvis button in the sidebar does the same without it.':'Optional. Say “Hey Jarvis” and wait for Listening.').disabled=engine.mode!=='local'
       button(options,'Voice preferences',()=>{dialog.close();preferences()},'sliders-horizontal')
     },
     keys(){

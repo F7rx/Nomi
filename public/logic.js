@@ -62,6 +62,7 @@ export function chatDrafts(){
   const drafts=new Map()
   const key=chat=>chat.title||chat.messages.length?chat.id:'new'
   return {
+    clear(){drafts.clear()},
     keep(chat,draft){
       if(!chat||chat.temporary)return
       if(draft.text||draft.attachment||draft.image)drafts.set(key(chat),draft)
@@ -95,4 +96,22 @@ export function searchChats(chats,query){
     results.push({chat,index,snippet})
   }
   return results
+}
+
+/** The chat list of one browser tab, with the same answers as the server's. */
+export function tabHistory(storage,key='nomiPresentation'){
+  let chats=[]
+  try{const saved=JSON.parse(storage.getItem(key));if(Array.isArray(saved))chats=saved}catch{}
+  const keep=()=>{try{storage.setItem(key,JSON.stringify(chats))}catch{}} // A full store only costs the reload.
+  return {
+    chats:()=>structuredClone(chats).sort((a,b)=>b.updated-a.updated),
+    save({id,title,messages}){
+      chats=[...chats.filter(c=>c.id!==id),structuredClone({id,title,messages,updated:Date.now()})]
+      keep()
+      return {}
+    },
+    rename({id,title}){const chat=chats.find(c=>c.id===id);if(chat&&title){chat.title=title;keep()};return {}},
+    delete({id}){chats=chats.filter(c=>c.id!==id);keep();return {}},
+    clear(){chats=[];keep()}
+  }
 }

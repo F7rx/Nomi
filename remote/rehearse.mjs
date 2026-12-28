@@ -41,6 +41,21 @@ async function serve(opts,port=0){
 const presenting=process.argv.includes('--present')
 if(presenting)Object.assign(process.env,{NOMI_DB:':memory:',MS_CLIENT_ID:'',SCHOOL_EMAIL:''})
 const hosting=process.argv.includes('--desktop')
+// --laptop shows this presentation on the owner's laptop through Tailscale.
+const sharing=presenting&&process.argv.includes('--laptop')
+// Checks the connection without asking for a certificate. Browsers block the microphone there.
+const plain=process.argv.includes('--no-https')
+let laptopPage=null
+if(sharing){
+  // Fail before the model loads, not after.
+  const {tailscale}=await import('./laptop-share.mjs')
+  try{
+    const {host,ready}=tailscale()
+    console.log('Nomi will be shared with your own Tailscale devices only, at https://'+host)
+    if(!plain)console.log('The HTTPS certificate puts this computer name in a public certificate list. Your chats and files stay private.')
+    if(!ready)console.log('Your laptop is not connected to Tailscale yet. Open Tailscale there and sign in with the same account.')
+  }catch(error){console.error(error.message);process.exit(1)}
+}
 const testing=process.argv.includes('--test-pc')
 const interactive=hosting||testing||process.argv.includes('--open')
 const tray=process.argv.includes('--tray')&&interactive&&!hosting&&!testing
@@ -202,7 +217,7 @@ try{
   assert.equal((await fetch(ui+'/')).status,200)
   if(classic){
     assert.ok(Array.isArray(await get(ui+'/chats')))
-    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css','/logos.js',...((await get(ui+'/config')).services?['/student.js']:[])]){
+    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css','/logos.js','/sidebar.js','/sidebar.css','/jarvis.js',...((await get(ui+'/config')).services?['/student.js']:[])]){
       const asset=await fetch(ui+path)
       assert.equal(asset.status,200,'Missing '+path)
       await asset.arrayBuffer()
@@ -285,6 +300,12 @@ try{
       console.log('NOMI_READY='+device)
       await stopped
     }else if(interactive){
+      if(sharing){
+        const {shareWithLaptop}=await import('./laptop-share.mjs')
+        laptopPage=await shareWithLaptop({ui:uiPort,scheme:plain?'http':'https'})
+        for(const child of laptopPage.children)child.once('exit',()=>{if(!cancel.signal.aborted&&laptopPage)console.log('The laptop page has closed. Close Nomi and start it again to share it.')})
+        console.log('\n  On your laptop, open Chrome or Edge at:\n\n     '+laptopPage.url+'\n\n  n8n editor for the laptop: '+laptopPage.n8n+'/workflow/NomiCampusDesk01\n  Keep this computer on, awake and online until you are done.\n')
+      }
       console.log(hosting?'Desktop ready on 127.0.0.1:3212. Keep this window open while using the laptop.':'Open '+target+' in your browser.')
       const rl=createInterface({input:process.stdin,output:process.stdout})
       rl.once('SIGINT',()=>rl.close())
@@ -298,6 +319,9 @@ try{
   if(!tray||!cancel.signal.aborted)throw error
 }finally{
   if(tray)requestStop()
+  const page=laptopPage
+  laptopPage=null
+  await page?.stop()
   for(const s of services){s.close();s.closeAllConnections()}
   try{
     if(app?.connected&&app.exitCode===null){
