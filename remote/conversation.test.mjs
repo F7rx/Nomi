@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {spokenTens} from '../campus/listen.mjs'
 import {replyLocale,voiceCommand} from '../public/live.js'
 import {voiceChoices} from '../public/neural.js'
 import {speechInput} from '../public/audio-desk.js'
@@ -105,4 +106,18 @@ test('Personal preferences require a specific request',()=>{
   assert.ok(memoryRequest('What do you remember about me?').show)
   assert.equal(memoryRequest('Do you remember my name?'),null)
   assert.equal(memoryRequest('I like blue.'),null)
+})
+
+test('a misheard echo of the reply never interrupts it, while real questions do',()=>{
+  const reply='According to our Collection guide, you need to bring your student card and order number to pick up your print job at counter two in the library. No payment was taken.'
+  for(const echo of ['election','to bring your students.','number to pay.','You need to bring your students cards.','The library.','According to our guy.','No payment taken.','no payments were taken','Collections guide, you need to','A bit counter.'])
+    assert.equal(distinctSpeech(echo,reply,true),false,echo)
+  for(const real of ['Repeat that','Order 1043','Where is counter two again?','Can you make it 60?','Wait, what time do you open on Saturday?','Stop.','What about order 1043?','Can you make that 60?','And in color?','No, I meant sixty pages','Actually make it colour','How much for twenty pages?'])
+    assert.equal(distinctSpeech(real,reply,true),true,real)
+})
+
+test('a spoken forty written as 4T is priced as 40, and ordinary text is left alone',()=>{
+  assert.equal(spokenTens('How much for 4T black and white pages?'),'How much for 40 black and white pages?')
+  assert.equal(spokenTens('6TY color pages'),'60 color pages')
+  for(const same of ['order 1042','4 t-shirts','a 4TB disk','40 pages','the T4 card'])assert.equal(spokenTens(same),same)
 })

@@ -181,7 +181,7 @@ export async function run(input,{model,signal,chat,id='chat',photo}){
     const mine=active={model,chat,signal:deadline,metrics:{},reply:{}}
     try{
       const ask=resume=>fetch(webhook,{method:'POST',headers:{'Content-Type':'application/json'},signal:deadline,redirect:'error',
-        body:JSON.stringify({sessionId:memory.id,text:input.text,topic:input.topic,history,resume,...(photo?{photo}:{})})})
+        body:JSON.stringify({sessionId:memory.id,text:input.text,topic:input.topic,history,resume,...(input.quote?{quote:input.quote}:{}),...(input.completes?{completes:input.completes}:{}),...(photo?{photo}:{})})})
       // A lost connection means n8n stopped. Wait for the restart and ask once
       // more, handing over all turns because its memory is gone.
       const res=await ask(memory.resume).catch(async error=>{

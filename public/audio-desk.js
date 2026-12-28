@@ -113,12 +113,12 @@ export async function decodeRecording(file,signal){
 export function speechInput(available=[],selected,locale=''){
   const language={'fr-FR':'french',ar:'arabic','ar-MA':'arabic','en-US':'english'}[locale]||''
   const preferred=available.includes(selected)?selected:''
-  const multi=['base','small','turbo']
+  const multi=['small','base','turbo']
   // Default English-only packs cannot detect another language. Honor a chosen
   // multilingual model, otherwise route each language to an installed pack.
   if(multi.includes(preferred))return {model:preferred,language}
   const order=language==='arabic'?['turbo','small','base']:
-    language==='french'?multi:language==='english'?(preferred?[preferred]:['base.en','tiny.en',...multi]):['small','base','turbo']
+    language==='french'?multi:language==='english'?(preferred?[preferred]:['small','base.en','tiny.en','base','turbo']):['small','base','turbo']
   const model=order.find(id=>available.includes(id))
   if(model)return {model,language:model.endsWith('.en')?'':language}
   if(language==='arabic'||language==='french')return {model:undefined,language}

@@ -2,6 +2,7 @@ import {pipeline, env} from '@huggingface/transformers'
 import {KokoroTTS} from 'kokoro-js'
 import {fileURLToPath} from 'node:url'
 import {readFileSync,statSync} from 'node:fs'
+import {spokenTens} from './listen.mjs'
 env.allowRemoteModels=false
 env.useFSCache=false
 env.localModelPath=fileURLToPath(new URL('./weights/',import.meta.url))
@@ -66,14 +67,17 @@ export async function transcribe(pcm,model='base.en',language=''){
   const samples=Float32Array.from(new Int16Array(data),v=>v/32768)
   const multilingual=['base','small','turbo'].includes(model)?{task:'transcribe',...(language?{language}:{})}:{}
   const result=await (await recognizers.get(model))(samples,{max_new_tokens:160,...multilingual})
-  return result.text.trim()
+  return spokenTens(result.text.trim())
 }
 export function clean(text){
   return text.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/https?:\/\/\S+|\[[^\]]*(?:\.md|chunk)[^\]]*\]|[*#_`~|>]/gi,' ').replace(/\s+/g,' ').trim()
 }
+// Full precision is about three times faster than the quantized file on a processor,
+// so use it whenever it is installed.
+const kokoroType=()=>statSync(new URL('./weights/kokoro/onnx/model.onnx',import.meta.url),{throwIfNoEntry:false})?.size>300000000?'fp32':'q8'
 // Share initialization with the first request. A failed preload remains retryable.
 export function warmVoice(){
-  speaker??=KokoroTTS.from_pretrained('kokoro',{device:'cpu',dtype:'q8'})
+  speaker??=KokoroTTS.from_pretrained('kokoro',{device:'cpu',dtype:kokoroType()})
     .catch(error=>{speaker=undefined;throw error})
   return speaker
 }

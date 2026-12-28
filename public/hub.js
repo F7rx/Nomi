@@ -1,5 +1,6 @@
 // The model page. It shows what this computer can run, downloads what is missing
 // and switches models. The server does the work, so a download survives a closed panel.
+import {logo,maker,tint} from './logos.js'
 const fits={gpu:['Runs on your graphics card','zap'],shared:['Partly on the processor, slower','gauge'],cpu:['Runs on the processor','cpu'],no:['Too big for this computer','ban']}
 const failures={401:'That key was not accepted.',402:'That account has no credit left.',403:'That key is not allowed to use this model.',404:'That model is no longer offered. Choose another one.',429:'That account reached its limit. Wait a little or use the local model.',private:'Nomi kept this question here because it looks personal. Use the local model for it.'}
 export const cloudFailure=status=>failures[status]||'The cloud model did not answer. Check your connection, or switch to a local model.'
@@ -82,6 +83,15 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
     kinds.forEach((k,i)=>{const d=document.createElement('i');d.className=k;d.style.setProperty('--n',i);row.append(d)})
     return row
   }
+  /** A tile with the maker's logo, or a plain icon when there is no logo to show. */
+  function mark(parent,name,fallback='box',className='maker'){
+    const id=maker(name),tile=box(parent,className,'span')
+    tile.innerHTML=logo(id)
+    if(!id)glyph(tile,fallback)
+    if(tint(id))parent.style.setProperty('--brand',tint(id))
+    return tile
+  }
+  const spec=(parent,name,value,text)=>{const s=box(parent,'spec','span');el('b',value,s);s.append(' '+text);glyph(s,name)}
   function fitTag(parent,fit){
     const tag=box(parent,'fit','span',fits[fit][0])
     tag.dataset.fit=fit
@@ -91,11 +101,25 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
   const link=(parent,text,url)=>{const a=el('a',text,parent);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
 
   function machine(){
-    const m=data.machine,card=box(panel,'machine')
+    const m=data.machine,card=box(panel,'machine'),name=m.gpu||m.cpu
+    // A small drawing of the chip. It lights up while a model is loaded on it.
+    const chip=box(card,'chip');chip.ariaHidden='true'
+    chip.classList.toggle('live',!!data.current&&data.placement?.model===data.current)
+    mark(chip,name,'cpu','die')
+    if(tint(maker(name)))card.style.setProperty('--brand',tint(maker(name)))
     const copy=box(card,'machine-copy')
     el('small','This computer',copy)
     el('strong',m.gpu?m.gpu.replace(/^(NVIDIA|AMD|Intel(?:\(R\))?)\s+/,''):m.cpu.replace(/\s+\d+-Core Processor|\(R\)|\(TM\)/g,''),copy)
-    el('span',[m.vram&&Math.round(m.vram)+' GB graphics memory',m.ram+' GB memory',Number.isFinite(m.free)&&size(m.free)+' free disk',!data.ollama&&'graphics card not checked yet'].filter(Boolean).join(' · '),copy)
+    const specs=box(copy,'specs')
+    if(m.vram)spec(specs,'gauge',Math.round(m.vram)+' GB','graphics memory')
+    spec(specs,'memory-stick',m.ram+' GB','memory')
+    if(Number.isFinite(m.free))spec(specs,'hard-drive',size(m.free),'free')
+    if(m.gpu&&m.cpu){
+      const s=box(specs,'spec','span'),id=maker(m.cpu)
+      s.innerHTML=logo(id);if(!id)glyph(s,'cpu')
+      s.append(m.cpu.replace(/\s+\d+-Core Processor|\(R\)|\(TM\)|^(?:AMD|Intel)\S*\s+|\s+CPU\b.*|\s+@.*/g,'').trim())
+    }
+    if(!data.ollama)el('small','The graphics card is checked once Ollama is installed.',copy)
     const pool=m.vram||m.ram,used=data.placement?.model===data.current?(m.vram?data.placement.gpuMiB:data.placement.loadedMiB)/1024:0
     const meter=box(card,'machine-meter'),count=48
     const other=m.vram?.8:5
@@ -123,12 +147,16 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
       for(const s of data.setups){
         const best=s.id===data.recommend,card=box(grid,'setup-card','article')
         card.dataset.state=s.active?'active':s.fit==='no'?'no':''
+        mark(card,s.chatName,'brain','ghost')
         const top=box(card,'setup-top')
         el('strong',s.name,top)
         if(s.active)box(top,'badge','span','In use');else if(best)box(top,'badge','span','Best for this PC')
         el('small',s.for,card)
         const parts=box(card,'setup-parts','ul')
-        for(const [i,text] of [['brain',s.chatName],['ear',s.speechName],['volume-2',s.voiceName]])glyph(el('li',text,parts),i)
+        for(const [i,text] of [['brain',s.chatName],['ear',s.speechName],['volume-2',s.voiceName]]){
+          const li=el('li',text,parts),id=maker(text)
+          if(id)li.insertAdjacentHTML('afterbegin',logo(id));else glyph(li,i)
+        }
         dots(card,dotRow(24,Math.min(24,Math.max(1,Math.round(s.memory/pool*24)))),'Needs '+s.memory+' GB of '+Math.round(pool)+' GB')
         fitTag(card,s.fit)
         const job=data.jobs.find(j=>active(j)&&[s.chat,s.speech,s.voice].includes(j.target)),loading=data.loading===s.chat
@@ -147,7 +175,10 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
       const top=box(cloud,'setup-top');el('strong','Cloud',top)
       if(engine.mode==='cloud')box(top,'badge','span','In use');else if(data.recommend==='cloud')box(top,'badge','span','Best for this PC')
       el('small','Any computer with internet and an API key',cloud)
-      const parts=box(cloud,'setup-parts','ul')
+      const parts=box(cloud,'setup-parts','ul'),row=box(cloud,'logo-row')
+      cloud.insertBefore(row,parts)
+      for(const id of ['gemini','openai','groq','openrouter'])mark(row,id)
+      row.style.removeProperty('--brand')
       for(const [i,text] of [['cloud','Gemini, OpenAI, Groq or OpenRouter'],['ear','Whisper on this computer'],['volume-2','Piper on this computer']])glyph(el('li',text,parts),i)
       el('small','Your questions leave this computer. Use fictional data only.',cloud)
       button(cloud,config.providers.length?'Choose a cloud model':'Add an API key',()=>show('keys'),'key-round')
@@ -158,6 +189,7 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
       const row=(m,parent)=>{
         const card=box(parent,'model-row','article')
         card.dataset.state=m.id===data.current&&engine.mode!=='cloud'?'active':''
+        mark(card,m.id)
         const copy=box(card,'model-copy')
         el('strong',m.name,copy)
         el('small',[m.id!==m.name&&m.id,m.parameters,size(m.gb)].filter(Boolean).join(' · '),copy)
@@ -229,6 +261,7 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
       const ears=box(panel,'model-list pair')
       const ear=(title,note,on,choose,sample)=>{
         const card=box(ears,'model-row pick','article');card.dataset.state=on?'active':''
+        mark(card,title,'sparkles')
         const copy=box(card,'model-copy');el('strong',title,copy);el('small',note,copy)
         const b=button(card,on?'In use':sample||'Use',choose,on?'check':sample?'download':'arrow-right');b.disabled=on||!!busyWith
         return b
@@ -301,7 +334,8 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
         const card=box(grid,'key-card','article'),on=p.connected,used=engine.mode!=='local'&&engine.provider===p.id
         card.dataset.state=used?'active':''
         const top=box(card,'setup-top')
-        el('strong',p.name,top)
+        mark(top,p.id);el('strong',p.name,top)
+        card.style.setProperty('--brand',tint(maker(p.id))||'var(--ink)')
         box(top,'badge'+(on?'':' quiet'),'span',used?'In use':on?'Connected':p.speech?'Chat and listening':'Chat')
         if(!on){
           const form=el('form','',card)

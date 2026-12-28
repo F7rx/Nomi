@@ -202,7 +202,7 @@ try{
   assert.equal((await fetch(ui+'/')).status,200)
   if(classic){
     assert.ok(Array.isArray(await get(ui+'/chats')))
-    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css',...((await get(ui+'/config')).services?['/student.js']:[])]){
+    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css','/logos.js',...((await get(ui+'/config')).services?['/student.js']:[])]){
       const asset=await fetch(ui+path)
       assert.equal(asset.status,200,'Missing '+path)
       await asset.arrayBuffer()

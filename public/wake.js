@@ -20,6 +20,17 @@ const normalize=s=>s.toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/gu,'').r
 const stopWords=/^(?:(?:please|nomi) )?(?:stop|pause|wait|hold on|one second|quiet|enough|stop talking|stop speaking|be quiet|arrête|arrete|attends|وقف|حبس|تسنى|انتظر|باراكا|توقف)(?: please| nomi)?$/u
 export function pauseRequest(text){return stopWords.test(normalize(text))}
 
+// Whisper mishears a quiet echo: “student card” comes back as “students”. Count such
+// near matches as Nomi's own words, not as something new.
+function echoed(word,spoken){
+  return spoken.some(s=>{
+    if(s===word)return true
+    let same=0
+    while(same<word.length&&word[same]===s[same])same++
+    return same>=4&&Math.max(s.length,word.length)-same<=3||word.length>5&&s.endsWith(word)
+  })
+}
+
 // Ignore words that the speakers may be feeding back to the microphone.
 // Never put any ambient or interim results into the transcript.
 export function distinctSpeech(line,output,final){
@@ -31,12 +42,17 @@ export function distinctSpeech(line,output,final){
   if(spoken.includes(' '+s+' '))return false
   if(prefix.test(line)||/^nomi$/u.test(s))return true
   if(final&&/^(?:why|what|how|when|where|repeat|continue|pourquoi|comment|répète|ماذا|علاش|شنو|كيفاش|عاود|صافي|ماذا)$/u.test(s))return true
-  if(pauseRequest(s)||/^(?:stop|wait|pause|hold on|actually|no|thats all|stop listening)\b/.test(s))return true
-  const words=s.split(' ')
+  if(pauseRequest(s)||/^(?:stop|wait|pause|hold on|thats all|stop listening)\b/.test(s))return true
+  const words=s.split(' '),heard=spoken.trim().split(' ')
+  const novel=words.filter(w=>!echoed(w,heard)).length
+  if(/^(?:actually|no)\b/.test(s)&&(novel>=2||novel&&words.length<3))return true
+  if(final&&/^(?:repeat that|repeat the answer|never ?mind|cancel|thank you|thanks)$/.test(s))return true
+  // Questions and follow-ups may share most of their words with the answer.
+  if(final&&novel&&words.length>2&&/^(?:and (?:in|for|what|how|if)|(?:can|could|do) (?:you|i|we)|make (?:it|that)|where|what|when|how|why|i (?:want|need)|is my)\b/.test(s))return true
+  if(final&&/^(?:order )?(?:number )?\d{4}$/.test(s))return true
   if(words.length===2&&/^(?:what|how|why|when|where|which|change|explain|quel|quelle|comment|واش|شنو|كيفاش|علاش) /u.test(s))return true
   if(words.length<(final?2:3))return false
-  const novel=words.filter(w=>!spoken.includes(' '+w+' ')).length
-  return novel>=2&&novel/words.length>=.45
+  return novel>=2&&(words.length>3||!final?novel/words.length>=.45:novel===words.length)
 }
 
 // For push-to-talk conversations the user may opt into local Whisper during
@@ -68,7 +84,7 @@ export function watchReply({record,allowed,duck,interrupt,finished,fail}){
       },
       onError(message){
         if(closed||current!==capture)return
-        if(message.startsWith('No clear speech'))return reset()
+        if(/^(?:No clear speech|The recording is too short)/.test(message))return reset()
         cancel()
         fail(message)
         if(ended)finished()

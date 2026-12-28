@@ -2,6 +2,7 @@
 // memory, retrieval, refusals and guardrails. Chats use an in-memory database.
 //   npm run evaluate                     start a private stack, then run
 //   npm run evaluate -- --url=http://127.0.0.1:13219    use a running Nomi
+//   npm run evaluate -- --group="Tools and memory"      run one group, without saving
 import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {existsSync,readFileSync,writeFileSync} from 'node:fs'
@@ -41,6 +42,10 @@ export const groups=[
   ['Out of scope',[['How much for two thousand colour pages?',({service:s})=>!s.tool]]],
   ['Study desk',[['What happens if I miss a flashcard?',source('study1')]],false],
   ['Study desk',[['Plan a 45 minute study session for SQL.',tool('planStudy',(o,s,m)=>o.recall+o.practice+o.check===45&&says(m,o.recall,o.practice,o.check))],['Make that 60 minutes.',tool('planStudy',(o,s,m)=>o.recall+o.practice+o.check===60&&says(m,o.recall,o.practice,o.check)&&/sql/i.test(s.tool.input.subject))]],false],
+  // Follow-ups asked as questions, the way people talk during a voice chat.
+  ['Spoken follow-ups',[['How much for forty black and white pages?',total(20)],['Can you make that 60?',total(27)],['Can you make it in color?',total(108)],['What about 10 pages?',total(20)]]],
+  ['Spoken follow-ups',[['Is order 1042 ready?',state('ready',true)],['Could you check 1043 instead?',state('printing')]]],
+  ['Spoken follow-ups',[['How much for 20 color pages?',total(40)],['Can we do 30 instead?',total(60)]]],
   // An earlier unseen set. Its misses led to rule changes, so it now lives here.
   ['Reworded',[['Where exactly do I go to grab my printouts?',source('collection2')],['Is the QR code enough on its own?',source('collection2')]]],
   ['Reworded',[['Hi there!',({service:s})=>s.kind==='chat']]],
@@ -136,7 +141,7 @@ if(import.meta.main){
         if(clip){
           const {micInput}=await import('../campus/test/audio.mjs')
           const pcm=micInput(readFileSync(new URL('samples/'+clip+'.wav',root)))
-          const heard=await (await send('transcribe',Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength),{'Content-Type':'application/octet-stream'})).json()
+          const heard=await (await send('transcribe',Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength),{'Content-Type':'application/octet-stream',...(config.speechModels?.includes('small')?{'X-Nomi-Speech':'small','X-Nomi-Language':'english'}:{})})).json()
           row.heard=heard.text;row.stt=heard.ms
         }
         messages.push({role:'user',content:row.heard||text})
@@ -150,18 +155,20 @@ if(import.meta.main){
       rows.push(row)
       console.log((row.pass?'PASS ':'MISS ')+(row.heard||text)+'\n     '+(row.answer||row.error)+(row.pass?'':'\n     ['+[row.kind,row.grounding,row.reason,row.draft&&'draft: '+row.draft].filter(Boolean).join(' · ')+']'))
     }
+    const only=process.argv.find(a=>a.startsWith('--group='))?.slice(8)
     for(const [group,turns,campus=true] of process.argv.includes('--held-out')?heldOut:groups){
+      if(only&&group!==only)continue
       const messages=Object.assign([],{id:randomUUID()})
       for(const [text,check,clip] of turns)await run(group,text,check,messages,{clip,campus})
     }
     const photo=new URL('samples/damaged-print.jpg',root)
-    if(!process.argv.includes('--held-out')&&config.vision&&existsSync(photo))await run('Photo check','My print came out like this. What can I do?',({service:s})=>s.photo?.defect==='streaks'&&['policy','photo','ticket'].includes(s.kind),Object.assign([],{id:randomUUID()}),{image:readFileSync(photo).toString('base64')})
+    if(!only&&!process.argv.includes('--held-out')&&config.vision&&existsSync(photo))await run('Photo check','My print came out like this. What can I do?',({service:s})=>s.photo?.defect==='streaks'&&['policy','photo','ticket'].includes(s.kind),Object.assign([],{id:randomUUID()}),{image:readFileSync(photo).toString('base64')})
     const passed=rows.filter(r=>r.pass).length
     const summary={model:config.model,vision:config.vision,run:new Date().toISOString(),passed,total:rows.length,
       groups:Object.fromEntries([...new Set(rows.map(r=>r.group))].map(g=>[g,rows.filter(r=>r.group===g&&r.pass).length+'/'+rows.filter(r=>r.group===g).length])),
       medianMs:{transcription:middle(rows.map(r=>r.stt)),search:middle(rows.map(r=>r.metrics?.rag)),model:middle(rows.map(r=>r.metrics?.llm)),reply:middle(rows.map(r=>r.ms))},
       corrected:rows.filter(r=>r.grounding==='corrected').length}
-    writeFileSync(new URL(process.argv.includes('--held-out')?'evaluation-held-out.json':'evaluation.json',root),JSON.stringify({...summary,rows},null,2))
+    if(!only)writeFileSync(new URL(process.argv.includes('--held-out')?'evaluation-held-out.json':'evaluation.json',root),JSON.stringify({...summary,rows},null,2))
     console.log('\n'+passed+' of '+rows.length+' passed with '+config.model+'\n'+JSON.stringify(summary.groups)+'\nmedian ms '+JSON.stringify(summary.medianMs)+' · corrected replies '+summary.corrected)
     failed=passed!==rows.length
   }finally{

@@ -139,12 +139,17 @@ async function microphoneNode(ctx,receive){
   return node
 }
 
+// A voice chat keeps one microphone stream open, so no first word is lost between turns.
+let held=null
+export function freeMicrophone(){held?.getTracks().forEach(track=>track.stop());held=null}
+const live=stream=>!!stream&&stream.getTracks().every(track=>track.readyState==='live')
+
 // The regular microphone and file upload share the same cancellable Whisper request.
-export function record({file,model='base.en',language='',provider='',onSpeech,interrupting=false,onPhase,onText,onError}){
+export function record({file,model='base.en',language='',provider='',onSpeech,interrupting=false,hold=false,onPhase,onText,onError}){
   const controller=new AbortController()
   const {signal}=controller
   const parts=[]
-  let ctx,stream,source,node,timeout,ended=false
+  let ctx,stream,source,node,timeout,draft=null,ended=false
   function release(){
     clearTimeout(timeout)
     if(node){
@@ -155,13 +160,13 @@ export function record({file,model='base.en',language='',provider='',onSpeech,in
     }
     source?.disconnect()
     source=null
-    stream?.getTracks().forEach(track=>track.stop())
+    if(stream!==held)stream?.getTracks().forEach(track=>track.stop())
     stream=null
     if(ctx&&ctx.state!=='closed')ctx.close().catch(()=>{})
     ctx=null
     document.body.style.removeProperty('--mic-level')
   }
-  const api={abort(){controller.abort();release()},label:file?'Reading audio':'Opening microphone'}
+  const api={abort(){controller.abort();draft?.stop.abort();release()},label:file?'Reading audio':'Opening microphone'}
   const phase=label=>{api.label=label;onPhase()}
   const fail=err=>{if(!signal.aborted)onError(err.message||'Could not transcribe the recording.')}
   async function run(samples,details){
@@ -185,20 +190,38 @@ export function record({file,model='base.en',language='',provider='',onSpeech,in
       ctx=new AudioContext()
       await ctx.resume()
       if(signal.aborted)return
-      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+      stream=live(held)?held:await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
       if(signal.aborted)return release()
+      if(hold)held=stream
       const hz=ctx.sampleRate
       const vad=voiceActivity(hz)
       let detected=false
       source=ctx.createMediaStreamSource(stream)
+      const joined=()=>{
+        const samples=new Float32Array(parts.reduce((n,part)=>n+part.length,0))
+        let offset=0
+        for(const part of parts){samples.set(part,offset);offset+=part.length}
+        return samples
+      }
+      // Transcribe during the pause that ends a question. If the student goes on
+      // talking the draft is dropped, otherwise the text is ready sooner.
+      function guess(){
+        const stop=new AbortController()
+        const details={source:'microphone',durationMs:Math.round(parts.reduce((n,part)=>n+part.length,0)*1000/hz)}
+        draft={stop,details,text:mono16k(joined(),hz).then(samples=>transcribe(samples,model,AbortSignal.any([signal,stop.signal]),fetch,language)).catch(()=>null)}
+      }
       async function finish(){
         if(ended||signal.aborted)return
         ended=true
         release()
         if(!vad.detected)return onError('No clear speech. Try again closer to the microphone.')
-        const samples=new Float32Array(parts.reduce((n,part)=>n+part.length,0))
-        let offset=0
-        for(const part of parts){samples.set(part,offset);offset+=part.length}
+        if(draft){
+          phase('Transcribing')
+          const early=await draft.text
+          if(signal.aborted)return
+          if(early)return onText(early.text,early.ms,{model,ms:early.ms,...draft.details,vadMs:vad.silenceMs})
+        }
+        const samples=joined()
         parts.length=0
         try{
           await run(await mono16k(samples,hz),{source:'microphone',durationMs:Math.round(samples.length*1000/hz),vadMs:vad.silenceMs})
@@ -212,6 +235,10 @@ export function record({file,model='base.en',language='',provider='',onSpeech,in
         const energy=samples.reduce((sum,x)=>sum+x*x,0)/samples.length
         document.body.style.setProperty('--mic-level',Math.min(1,Math.pow(energy,.25)*2.7).toFixed(2))
         const pause=interrupting?520:language==='arabic'?1150:900
+        if(detected&&!provider){
+          if(draft&&vad.silenceMs<200){draft.stop.abort();draft=null}
+          else if(!draft&&vad.silenceMs>=340&&vad.silenceMs<pause)guess()
+        }
         if(detected?vad.silenceMs>=pause:vad.done)finish()
       })
       if(signal.aborted)return release()

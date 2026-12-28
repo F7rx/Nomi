@@ -25,7 +25,7 @@ export const systemPrompt=`You are Nomi, the voice assistant of a university pri
 
 RULES
 1. Prices, order status, opening status, study plans and tickets come only from tools. Call the tool every time, then say only what it returned, with its numbers exactly. Never calculate, guess or add promises.
-2. For a follow-up such as "make that 60" or "and in colour", take the missing values from the conversation and call the tool again.
+2. For a follow-up such as "make that 60", "can you make it in colour?" or "colour please", take the missing values from the conversation and call the tool again. This is a new question, not a change to an order.
 3. For a policy question, answer only from the GUIDE PASSAGES. Start with "According to our" and the guide title, then end with the passage id in brackets, for example [source: collection2].
 4. If no tool and no passage answers the question, reply with exactly [unknown] and nothing else. This includes delivery, payment methods, holidays and general knowledge.
 5. If a value the tool needs is missing, ask one short question. Never fill it in yourself. A price needs both the number of sides and the ink.
@@ -54,6 +54,8 @@ const body = $json.body ?? {};
 const text = String(body.text ?? '').replace(/\\s+/g, ' ').trim().slice(0, 400);
 const turns = list => (Array.isArray(list) ? list : []).slice(-4)
   .map(h => ({ question: String(h.question ?? '').slice(0, 400), reply: String(h.reply ?? '').slice(0, 500) }));
+const quoted = Number.isInteger(body.quote?.sides) && body.quote.sides > 0 && body.quote.sides <= 1000
+  && ['colour', 'mono'].includes(body.quote.ink) && body.topic === 'print' ? body.quote : null;
 const reason = staffReason(text);
 return [{ json: {
   text: text || 'Hello',
@@ -62,6 +64,8 @@ return [{ json: {
   history: turns(body.history),   // verified turns, used by the grounding check
   strict: Array.isArray(body.history), // a bare webhook call has no history to compare with
   resume: turns(body.resume),     // turns that n8n's memory no longer holds
+  quote: quoted ? { sides: quoted.sides, ink: quoted.ink } : null, // last verified price request, for a short follow-up
+  completes: typeof body.completes === 'string' ? body.completes.slice(0, 400) : null, // the question a short reply belongs to
   photo: typeof body.photo === 'string' && body.photo.length > 100 ? body.photo : null,
   escalate: !!reason,
   reason,
@@ -91,7 +95,7 @@ node('Photo attached?','n8n-nodes-base.if',2.2,[700,380],when('={{ !!$json.photo
 node('Inspect photo (VLM)','n8n-nodes-base.httpRequest',4.2,[920,280],call('/vision/inspect','={{ JSON.stringify({ image: $json.photo }) }}',90000))
 node('Retrieve guides','n8n-nodes-base.httpRequest',4.2,[1160,380],call('/rag/search',`={{ JSON.stringify({ question: ${start}.text, topic: ${start}.topic, photo: $json.defect ? $json : null }) }}`))
 
-node('Print desk agent','@n8n/n8n-nodes-langchain.agent',3,[1400,380],{promptType:'define',text:`={{ ${start}.text }}{{ $json.photo ? '\\n(I attached a photo. It shows: '+$json.photo.defect+'. '+$json.photo.description+')' : '' }}`,options:{systemMessage:'='+context,maxIterations:5,returnIntermediateSteps:true}})
+node('Print desk agent','@n8n/n8n-nodes-langchain.agent',3,[1400,380],{promptType:'define',text:`={{ ${start}.text }}{{ ${start}.quote ? '\\n(My last quote was for '+${start}.quote.sides+' sides in '+(${start}.quote.ink === 'mono' ? 'black and white' : 'colour')+'. Keep whatever I did not change.)' : '' }}{{ ${start}.completes ? '\\n(This completes my question: '+${start}.completes+')' : '' }}{{ $json.photo ? '\\n(I attached a photo. It shows: '+$json.photo.defect+'. '+$json.photo.description+')' : '' }}`,options:{systemMessage:'='+context,maxIterations:5,returnIntermediateSteps:true}})
 node('Chat model','@n8n/n8n-nodes-langchain.lmChatOllama',1,[1240,640],{model:'nomi',options:{temperature:0,think:false,numCtx:4096}},{credentials:{ollamaApi:{id:'NomiLocalModel01',name:'Nomi model gateway'}}})
 node('Conversation memory','@n8n/n8n-nodes-langchain.memoryBufferWindow',1.3,[1380,640],{sessionIdType:'customKey',sessionKey:`={{ ${start}.sessionId }}`,contextWindowLength:4})
 function tool(name,x,description,args,extra=''){

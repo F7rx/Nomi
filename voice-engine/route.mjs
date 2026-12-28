@@ -1,6 +1,8 @@
 import {existsSync} from 'node:fs'
 
-const shared=['../campus/ai.mjs','../campus/weights/kokoro/onnx/model_quantized.onnx','../campus/node_modules/kokoro-js/package.json'].every(f=>existsSync(new URL(f,import.meta.url)))
+const found=f=>existsSync(new URL(f,import.meta.url))
+// Older installs have the quantized voice file. Both work.
+const shared=['../campus/ai.mjs','../campus/node_modules/kokoro-js/package.json'].every(found)&&['model.onnx','model_quantized.onnx'].some(f=>found('../campus/weights/kokoro/onnx/'+f))
 export const installed=shared||['engine.mjs','kokoro/onnx/model_quantized.onnx','node_modules/kokoro-js/package.json'].every(f=>existsSync(new URL(f,import.meta.url)))
 const piper=shared?await import('../campus/piper.mjs').catch(()=>null):null
 // Read again after a download, so a new voice works without a restart.

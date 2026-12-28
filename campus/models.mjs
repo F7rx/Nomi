@@ -19,7 +19,7 @@ export const packs={
   base:pack('speech-multi','Xenova/whisper-base',whisper),
   small:pack('speech-small','Xenova/whisper-small',whisper),
   turbo:pack('speech-turbo','onnx-community/whisper-large-v3-turbo',whisper,'360ebcde2559d60bb474678be3c1de9ef347d01a'),
-  kokoro:pack('kokoro','onnx-community/Kokoro-82M-v1.0-ONNX',[...common,'onnx/model_quantized.onnx']),
+  kokoro:pack('kokoro','onnx-community/Kokoro-82M-v1.0-ONNX',[...common,'onnx/model.onnx']),
   ...Object.fromEntries(Object.entries(voices).map(([id,path])=>[id,pack('piper','rhasspy/piper-voices',[path+'.onnx',path+'.onnx.json',dirname(path)+'/MODEL_CARD'])]))
 }
 const weights=fileURLToPath(new URL('./weights/',import.meta.url))
@@ -59,6 +59,6 @@ if(import.meta.main){
   if(flag('encoder-only')&&(flag('multilingual')||flag('turbo')))throw Error('Choose either --encoder-only or --multilingual')
   const ids=flag('encoder-only')?['encoder']:
     flag('multilingual')||flag('turbo')?['base',...(flag('turbo')?['turbo']:[]),...(flag('small')?['small']:[]),...Object.keys(voices)]:
-    ['encoder','base.en','tiny.en','kokoro','en_lessac']
+    ['encoder','small','base.en','tiny.en','kokoro','en_lessac']
   for(const id of ids)await download(id,{onFile:(file,bytes)=>console.log(file,bytes)})
 }

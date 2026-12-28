@@ -52,6 +52,8 @@ let speechModels=speechAI?.speechModels()??[]
 // Load the local voice in parallel with model startup, without synthesizing
 // or playing anything. The request path can retry if resources are busy.
 if(kokoro&&speechAI)speechAI.warmVoice().catch(()=>{})
+// Load the listener too, so the first spoken question is not slower than the rest.
+if(speechModels.length)speechAI.transcribe(Buffer.alloc(32000),speechModels.includes('small')?'small':speechModels[0]).catch(()=>{})
 if(voiceRoute?.voices?.includes('en_lessac')){
   import('./campus/piper.mjs').then(({warmPiper})=>warmPiper('en_lessac')).catch(()=>{})
 }
@@ -135,7 +137,7 @@ assets['/samples/damaged-print.jpg']='samples/damaged-print.jpg'
 for(const sample of ['pickup','quote','revise','order','refund']){
   assets['/samples/'+sample+'.wav']='samples/'+sample+'.wav'
 }
-for(const file of ['hub.js','hub.css','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
+for(const file of ['hub.js','hub.css','logos.js','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
   assets['/'+file]='public/'+file
 }
 if(pcTest)assets['/test']='public/test.html'

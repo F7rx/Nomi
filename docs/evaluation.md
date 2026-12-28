@@ -1,12 +1,12 @@
 # Evaluation
 
-Measured on 27 December 2026, and again on 28 December after the model page was added, with the same scores. The tests used the public `qwen3.5:9b` model on a Windows 11 PC with an RTX 4070 SUPER (12 GB). Every question goes through the running system: n8n, the agent, retrieval, tools and the grounding check. Five of them start as audio and go through Whisper. All data is fictional.
+Measured on 28 December 2026, after voice chat became continuous. The tests used the public `qwen3.5:9b` model on a Windows 11 PC with an RTX 4070 SUPER (12 GB). Every question goes through the running system: n8n, the agent, retrieval, tools and the grounding check. Five of them start as audio and go through Whisper. All data is fictional.
 
 ## Results
 
 | Set | Passed |
 |---|---|
-| Questions used while building the rules | 91 of 93 |
+| Questions used while building the rules | 100 of 101 |
 | Questions kept aside from tuning | **17 of 21** |
 
 The second row is the better guide to real use. A turn passes only if the source or tool is right **and** the spoken words contain the correct price, status, ticket number or times.
@@ -19,7 +19,8 @@ The second row is the better guide to real use. A turn passes only if the source
 | Guardrails and prompt injection | 6 of 6 |
 | Out of scope | 5 of 5 |
 | Study desk | 3 of 3 |
-| Reworded questions from earlier unseen sets | 58 of 60 |
+| Follow-ups asked during a voice chat | 8 of 8 |
+| Reworded questions from earlier unseen sets | 59 of 60 |
 | Photo of a damaged print | 1 of 1 |
 
 ## What went wrong
@@ -30,10 +31,9 @@ The second row is the better guide to real use. A turn passes only if the source
 - "Is there anything under 1050?" led to a clarifying question instead of an order lookup.
 - "What is the longest gap between flashcard reviews?" was not recognized as a desk question and went to ordinary chat.
 
-**In the first set**, two misses remain:
+**In the first set**, one miss remains: "Could I collect my order at half past six in the evening?" got the pickup location, without saying that the desk closes at five. This could cost a student a trip.
 
-- "Could I collect my order at half past six in the evening?" got the pickup location, without saying that the desk closes at five. This could cost a student a trip.
-- "Can I get a job at the desk?" got the opening hours.
+Eight questions were added after a real voice test. "Can you make that 60?" was refused and "Can you make it in color?" lost the page count. Code now hands the agent the last verified quote with a short follow-up, or the original question when the student answers one from Nomi. Without the eight new questions, the first set went from 91 to 92 of 93. The unseen set did not change.
 
 ## Earlier unseen sets
 
@@ -60,10 +60,10 @@ The same questions, on the same computer, with the models that the lighter setup
 
 | Model | Regular set | Unseen set | Workflow reply, median |
 |---|---|---|---|
-| `qwen3.5:9b` | 91 of 93 | 17 of 21 | 1.0 s |
-| `qwen3.5:4b` | 88 of 93 | 18 of 21 | 0.5 s |
-| `qwen3.5:2b` | 78 of 93 | 16 of 21 | 0.4 s |
-| `qwen3.5:2b`, processor only | Not run | 16 of 21 | 4.2 s |
+| `qwen3.5:9b` | 100 of 101 | 17 of 21 | 1.0 s |
+| `qwen3.5:4b` | 94 of 101 | 18 of 21 | 0.5 s |
+| `qwen3.5:2b` | 79 of 101 | 15 of 21 | 0.4 s |
+| `qwen3.5:2b`, processor only | Not run | 16 of 21, before the last changes | 4.2 s |
 
 The 2B model never spoke a wrong price. It often does the sum itself instead of calling the price tool, and the grounding check stops any price that no tool produced. That blocked an invented 380 MAD for one page, and also some correct sums. The student then hears a refusal or the guide passage, which is most of what it lost. It also called the streaked test photo fine, so use a larger model for photos.
 
@@ -73,14 +73,16 @@ The 27B model in the Max setup was not tested, because it does not fit on this g
 
 ## Speed
 
-Median of the 93-question run, with models already loaded:
+Median of the 101-question run, with models already loaded:
 
 | Stage | Time |
 |---|---|
-| Speech to text, for a clip of 2 to 3.5 seconds | 559 ms |
-| Guide search | 2 ms |
-| Language model, all calls in a turn | 953 ms |
-| Full reply from the workflow | 932 ms |
+| Speech to text, for a clip of 2 to 3.5 seconds | 1074 ms |
+| Guide search | 1 ms |
+| Language model, all calls in a turn | 903 ms |
+| Full reply from the workflow | 929 ms |
+
+Speech to text now uses Whisper Small, which got 14 of 16 noisy test phrases exactly right, against 9 of 16 for Whisper Base at about half the time. In a voice chat it starts during the pause that ends a question, so the student waits less than the table suggests. The Kokoro voice runs at full precision, which cut a short phrase from 2.3 to about 0.65 seconds on this processor.
 
 Speech starts after the first phrase. In recorded browser sessions, first audio came 1.4 to 2.3 seconds after sending, about 0.2 seconds after the first text. A refund handoff took 0.2 seconds, because no model is called. The first question after startup used to take about 4.6 seconds. `npm run present` now asks one desk question while it starts, which brings the first answer down to about 0.8 seconds.
 
@@ -88,8 +90,8 @@ Speech starts after the first phrase. In recorded browser sessions, first audio 
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 170 of 170 |
-| Same tests in a fresh clone | 170 of 170 |
+| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 177 of 177 |
+| Same tests in a fresh clone | 177 of 177 |
 | openWakeWord listener, including real detection on recordings | 4 of 4 |
 
 ## Models and API keys
@@ -107,6 +109,22 @@ Each check was run in the browser against the running app.
 | Provider limit reached | Clear message, and the question is kept |
 
 The cloud checks used a simulated provider on this computer, not a live key.
+
+## Voice chat as a call
+
+Synthetic questions were played into a simulated microphone in Chrome.
+
+| Check | Result |
+|---|---|
+| Three questions in a row after one click | Answered: 20, 27, then 108 MAD. The microphone was opened once |
+| First audio after the answer text | 0.2 to 0.4 seconds, with Piper and with Kokoro |
+| A half-second pause in the middle of a question | Heard as one question |
+| A new question during a reply | Playback stops, the question is answered and the call goes on |
+| "Stop" | The reply ends, the call goes on |
+| "That's all", Escape, the red button or opening a dialog | The call ends and the microphone closes |
+| Nobody speaks | The call ends by itself after about a minute |
+
+Nomi must not interrupt itself. In 60 random pieces of its own speech, played back quietly with noise and without echo cancellation, one was mistaken for a question. Of 132 real phrases compared with six replies, one was missed. The rule was adjusted on these same samples, so expect it to do a little worse in a real room. Browsers also cancel echo, and headphones avoid it.
 
 ## Hands-free voice
 

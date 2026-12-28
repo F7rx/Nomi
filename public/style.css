@@ -684,3 +684,8 @@ dialog .memory-presets button{width:auto;min-height:32px;padding:5px 10px;font-s
   #ideas button>svg{width:18px;height:18px}
 }
 @media(max-height:490px){body:not(.campus) main:not(.chat) #ideas{display:none}}
+
+/* A voice chat is a call: one clear button ends it. */
+#action[data-icon=phone-off]{background:#d2352b;color:#fff}
+#action[data-icon=phone-off]:enabled:hover{background:#b92a21}
+#action[data-icon=phone-off] svg{width:19px;height:19px}

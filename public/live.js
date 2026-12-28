@@ -131,7 +131,7 @@ export function speechStream({synth,make,onStart,onIdle,onError,early=false}){
     push(chunk,verified=false){
       if(closed||ended||!chunk)return
       buffer+=chunk
-      if(early&&!verified&&!active&&!played&&!queue.length){
+      if(early&&(!verified||early==='always')&&!active&&!played&&!queue.length){
         const cut=openingPhrase(buffer)
         if(cut){enqueue(buffer.slice(0,cut));buffer=buffer.slice(cut)}
       }

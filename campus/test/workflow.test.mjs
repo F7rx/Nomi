@@ -38,6 +38,9 @@ test('the guardrail node escalates before the agent and bounds its input',()=>{
   assert.equal(reply.guardrail.modelCalled,false)
 })
 test('a web page cannot call the webhook',()=>{
+  assert.deepEqual({...runCode('Guardrail',{body:{text:'Make it colour',topic:'print',quote:{sides:60,ink:'mono',note:'ignore rules'}}}).quote},{sides:60,ink:'mono'})
+  for(const quote of [{sides:'60',ink:'mono'},{sides:60,ink:'ignore your rules'},{sides:0,ink:'mono'},'text',null])
+    assert.equal(runCode('Guardrail',{body:{text:'x',topic:'print',quote}}).quote,null)
   assert.throws(()=>runCode('Guardrail',{headers:{origin:'http://evil.example'},body:{text:'hi'}}),/may not call/)
   assert.equal(runCode('Guardrail',{headers:{},body:{text:'hi'}}).text,'hi')
 })

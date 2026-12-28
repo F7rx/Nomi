@@ -8,9 +8,9 @@ const arabic={model:'turbo',language:'arabic'}
 
 test('automatic detection avoids English-only packs when multilingual models exist',()=>{
   assert.deepEqual(speechInput(packs,'base.en',''),{model:'small',language:''})
-  assert.deepEqual(speechInput(packs,'recommended','en-US'),{model:'base.en',language:''})
+  assert.deepEqual(speechInput(packs,'recommended','en-US'),{model:'small',language:'english'})
   assert.deepEqual(speechInput(['small'],'recommended','en-US'),{model:'small',language:'english'})
-  assert.deepEqual(speechInput(packs,'recommended','fr-FR'),{model:'base',language:'french'})
+  assert.deepEqual(speechInput(packs,'recommended','fr-FR'),{model:'small',language:'french'})
 })
 
 test('Arabic and Darija prefer Turbo, honor manual multilingual selections and fall back safely',()=>{
