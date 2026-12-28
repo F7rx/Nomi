@@ -90,8 +90,8 @@ Speech starts after the first phrase. In recorded browser sessions, first audio 
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 177 of 177 |
-| Same tests in a fresh clone | 177 of 177 |
+| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 182 of 182 |
+| Same tests in a fresh clone | 182 of 182 |
 | openWakeWord listener, including real detection on recordings | 4 of 4 |
 
 ## Models and API keys
@@ -119,12 +119,29 @@ Synthetic questions were played into a simulated microphone in Chrome.
 | Three questions in a row after one click | Answered: 20, 27, then 108 MAD. The microphone was opened once |
 | First audio after the answer text | 0.2 to 0.4 seconds, with Piper and with Kokoro |
 | A half-second pause in the middle of a question | Heard as one question |
-| A new question during a reply | Playback stops, the question is answered and the call goes on |
+| A new question during a reply | Nomi goes silent 0.2 to 0.6 seconds after you start, the question is answered and the call goes on |
+| Words that repeat the reply, like an echo | Playback pauses, then continues from the same word after about 1.7 seconds |
+| Typing while Nomi listens or talks | Nothing is transcribed and the reply goes on |
 | "Stop" | The reply ends, the call goes on |
 | "That's all", Escape, the red button or opening a dialog | The call ends and the microphone closes |
 | Nobody speaks | The call ends by itself after about a minute |
 
 Nomi must not interrupt itself. In 60 random pieces of its own speech, played back quietly with noise and without echo cancellation, one was mistaken for a question. Of 132 real phrases compared with six replies, one was missed. The rule was adjusted on these same samples, so expect it to do a little worse in a real room. Browsers also cancel echo, and headphones avoid it.
+
+### Voice or noise
+
+The first version measured loudness, and typing could start a question or interrupt a reply. The Silero model replaced it. Both were given the same public recordings.
+
+| Recording | Loudness | Silero |
+|---|---|---|
+| Keyboard typing, started a turn | 73 of 80 | 0 of 80 |
+| Mouse clicks, started a turn | 65 of 80 | 0 of 80 |
+| Coughing, started a turn | Not run | 7 of 16 |
+| Knocking, started a turn | Not run | 3 of 16 |
+
+It still hears short words from real people: "stop" in 146 of 150 recordings, "yes" in 147, "no" in 149, "up" in 142, "right" in 146 and "left" in 149.
+
+With loud speakers and no echo cancellation at all, Nomi did not interrupt itself, but its replies paused for a moment and the start of a question was sometimes lost. Use headphones if your browser cannot cancel echo.
 
 ## Hands-free voice
 

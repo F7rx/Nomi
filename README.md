@@ -60,7 +60,7 @@ This is **deployment Option 1, fully local**. Adding an API key gives **Option 2
 
 | Stage | Technology |
 |---|---|
-| Speech to text | Whisper (ONNX), with voice activity detection in the browser |
+| Speech to text | Whisper (ONNX), with Silero voice activity detection in the browser |
 | Orchestration | n8n with an AI Agent node, called through a webhook |
 | Language and vision | Qwen3.5 9B on Ollama. Other local models with tool support work too, or your own Gemini, OpenAI, Groq or OpenRouter key |
 | Retrieval | Five Markdown guides, MiniLM embeddings and keyword ranking |
@@ -142,7 +142,7 @@ Every question goes through the running system, and a turn passes only if the sp
 |---|---|
 | Questions used while building the rules | 100 of 101 |
 | Questions kept aside from tuning | **17 of 21** |
-| Automated tests | 177 of 177 |
+| Automated tests | 182 of 182 |
 | Sending a question to hearing the answer start | 1.4 to 2.3 seconds, with models loaded |
 
 [Evaluation](docs/evaluation.md) lists every miss and what is still untested.

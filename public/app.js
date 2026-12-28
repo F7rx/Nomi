@@ -55,6 +55,7 @@ async function api(path,data){
 }
 const config=await api('config')
 const student=config.services?await import('./student.js'):null
+if(student&&config.vad)import('./vad.js').then(vad=>vad.loadVoiceModel())
 function showService(article,service){
  if(!student||!service)return
  const save=current.temporary||present?null:text=>desk.edit({kind:'task',text},()=>notice('Study task saved.'))
@@ -254,7 +255,7 @@ welcomeWave($('.art canvas'))
 let phase='',frame,phaseStart=0,energy=0,lastDraw=0
 function voiceMotion(){
   const state=document.body.dataset.wake
-  const next=document.hidden||dialog.open?'':call&&followup?'Listening':speaking?.waitingForTranscript?'Listening':speaking?.started?'Speaking':speaking?.playing?'Preparing voice':
+  const next=document.hidden||dialog.open?'':call&&followup?'Listening':speaking?.waitingForTranscript||speaking?.held?'Listening':speaking?.started?'Speaking':speaking?.playing?'Preparing voice':
     listening?(['Transcribing','Playing sample','Reading audio'].includes(listening.label)?listening.label:'Listening'):
     state==='Transcribing'?'Transcribing':state==='Mhm?'?'Mhm?':state==='Hearing'?'Listening':state==='Ask now'?'Ask away':
     state==='Follow-up'||state==='Get ready'?'Your turn':
@@ -430,7 +431,7 @@ function effectsOption(){
   option(prefs.effects==='off'?'Turn on animated effects':'Turn off animated effects',()=>{
     prefs.effects=prefs.effects==='off'?'on':'off'
     document.body.classList.toggle('calm',prefs.effects==='off')
-  },'sparkles')
+  },'waves')
 }
 function options(c){
   if(!c)return notice('This chat is no longer available.')
@@ -527,7 +528,7 @@ $('#search').onclick=()=>{
       const ranked=await semantic(chats.map(c=>({c,text:c.title+' '+c.messages.map(m=>m.content).join(' ')})),q.value,api)
       if(version===queryVersion&&q.isConnected)historyList(results,ranked.map(r=>({chat:r.c})))
     }catch{if(version===queryVersion)results.textContent='Cannot reach '+config.embed+'. Type to use keyword search.'}
-  },'sparkles')
+  },'text-search')
   if(smart)results.before(smart)
   q.oninput()
   q.focus()
@@ -686,13 +687,13 @@ function update(){
   const loading=warming&&!cloudOnly()
   action.disabled=!!readingFile&&!busy&&!listening&&!speaking
   document.body.classList.toggle('generating',!!busy)
-  document.body.classList.toggle('reading',!!speaking?.started&&!speaking.waitingForTranscript)
+  document.body.classList.toggle('reading',!!speaking?.started&&!speaking.waitingForTranscript&&!speaking.held)
   voiceMotion()
   const active=busy||listening||speaking||followup||call
   document.body.classList.toggle('calling',call)
   $('#quiet').hidden=!speaking
   $('#quiet').title=call?'Skip this answer and keep talking':'Stop audio and keep generating text'
-  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading model…':listening?listening.label||'Listening':call&&followup?'Listening':speaking?.waitingForTranscript?'Listening':speaking?.started?'Speaking':speaking?.playing?'Preparing voice':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
+  $('#state').textContent=[current?.temporary?'Temporary':'',loading?'Loading model…':listening?listening.label||'Listening':call&&followup?'Listening':speaking?.waitingForTranscript||speaking?.held?'Listening':speaking?.started?'Speaking':speaking?.playing?'Preparing voice':busy?'Thinking':followup?'Follow-up':''].filter(Boolean).join(' · ')
   const ready=input.value.trim()||attachment||image
   action.title=call?'End voice chat':active?'Stop':readingFile?'Reading file':ready?'Send message':'Start voice chat'
   const symbol=call?'phone-off':active?'square':ready?'arrow-up':'audio-lines'
@@ -1109,7 +1110,13 @@ function playback(lang,auto=false,firstAudio=()=>{},handsFree=false){
         replyMic??=watchReply({
           allowed:()=>speaking===stream&&canMonitorReply(),
           record:opts=>student.record({...source,...opts,interrupting:true,hold:call,onPhase(){}}),
-          duck:on=>synth.duck?.(on),interrupt:cutIn,finished:()=>idle(true),
+          hold(on){
+            if(synth.hold)synth.hold(on);else on?synth.pause():synth.resume()
+            if(speaking!==stream||!!stream.held===on)return
+            stream.held=on
+            update()
+          },
+          interrupt:cutIn,finished:()=>idle(true),
           fail:message=>{interruptVoiceChat=false;releaseReplyMic();notice(message);update()}
         })
         replyMic.add(sentence)

@@ -1,6 +1,6 @@
 // The model page. It shows what this computer can run, downloads what is missing
 // and switches models. The server does the work, so a download survives a closed panel.
-import {logo,maker,tint} from './logos.js'
+import {badge,logo,maker,tint} from './logos.js'
 const fits={gpu:['Runs on your graphics card','zap'],shared:['Partly on the processor, slower','gauge'],cpu:['Runs on the processor','cpu'],no:['Too big for this computer','ban']}
 const failures={401:'That key was not accepted.',402:'That account has no credit left.',403:'That key is not allowed to use this model.',404:'That model is no longer offered. Choose another one.',429:'That account reached its limit. Wait a little or use the local model.',private:'Nomi kept this question here because it looks personal. Use the local model for it.'}
 export const cloudFailure=status=>failures[status]||'The cloud model did not answer. Check your connection, or switch to a local model.'
@@ -102,11 +102,10 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
 
   function machine(){
     const m=data.machine,card=box(panel,'machine'),name=m.gpu||m.cpu
-    // A small drawing of the chip. It lights up while a model is loaded on it.
-    const chip=box(card,'chip');chip.ariaHidden='true'
-    chip.classList.toggle('live',!!data.current&&data.placement?.model===data.current)
-    mark(chip,name,'cpu','die')
-    if(tint(maker(name)))card.style.setProperty('--brand',tint(maker(name)))
+    const id=maker(name),brand=box(card,'machine-logo')
+    brand.innerHTML=badge(id)
+    if(!id)glyph(brand,'cpu')
+    if(tint(id))card.style.setProperty('--brand',tint(id))
     const copy=box(card,'machine-copy')
     el('small','This computer',copy)
     el('strong',m.gpu?m.gpu.replace(/^(NVIDIA|AMD|Intel(?:\(R\))?)\s+/,''):m.cpu.replace(/\s+\d+-Core Processor|\(R\)|\(TM\)/g,''),copy)
@@ -261,7 +260,7 @@ export function modelHub({config,state,engine,provider,prefs,voiceDesk,available
       const ears=box(panel,'model-list pair')
       const ear=(title,note,on,choose,sample)=>{
         const card=box(ears,'model-row pick','article');card.dataset.state=on?'active':''
-        mark(card,title,'sparkles')
+        mark(card,title,'ear')
         const copy=box(card,'model-copy');el('strong',title,copy);el('small',note,copy)
         const b=button(card,on?'In use':sample||'Use',choose,on?'check':sample?'download':'arrow-right');b.disabled=on||!!busyWith
         return b

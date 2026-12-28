@@ -4,7 +4,7 @@ Nomi is a cascading voice pipeline. Each stage does one job and hands plain data
 
 ## One question, end to end
 
-1. **Listen.** The browser records 16 kHz mono audio. A voice activity detector measures energy in 20 ms frames and stops after about 0.9 seconds of silence.
+1. **Listen.** The browser records 16 kHz mono audio. Silero, a small voice detection model, scores every 32 ms in the browser and stops after about 0.9 seconds without a voice.
 2. **Transcribe.** Whisper runs locally through ONNX. Dictation shows the transcript for correction. Voice chat sends it straight away, and opens the microphone again after each spoken answer.
 3. **Call the workflow.** The server posts the text, a session ID and the recent verified turns to the n8n webhook.
 4. **Screen.** The *Guardrail* node looks for refunds, rule overrides, complaints and requests for a person. A match opens a staff ticket and returns. The language model never sees that message.

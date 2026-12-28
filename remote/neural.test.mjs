@@ -20,6 +20,22 @@ test('voice endpoint rejects invalid model names, oversized text and invalid rat
     assert.equal(await voiceResponse(data,{},(_,code)=>code),400)
   }
 })
+test('a paused reply is silent and continues from the same place',async()=>{
+  const set=[],param=name=>({cancelScheduledValues(){},setTargetAtTime:v=>set.push([name,v]),setValueAtTime:v=>set.push([name,v])})
+  const sources=[]
+  const ctx={state:'running',currentTime:0,decodeAudioData:async b=>b,createGain:()=>({gain:param('gain'),connect(){},disconnect(){}}),
+    createBufferSource(){return {playbackRate:param('rate'),start(){sources.push(this)},connect(){},disconnect(){},stop(){this.onended()}}}}
+  const synth=neuralSynth('af_heart',1,.8,ctx,async()=>new Response(new Uint8Array(80)))
+  const speech=synth.speak({text:'One.',onstart(){},onend(){},onerror:()=>assert.fail()})
+  await next()
+  synth.hold(true)
+  assert.deepEqual(set,[['gain',0],['rate',0]])
+  synth.hold(false)
+  assert.deepEqual(set.slice(2),[['gain',.8],['rate',1]])
+  assert.equal(sources.length,1,'the clip is never started again')
+  sources[0].onended()
+  await speech
+})
 test('local playback prepares one sentence ahead, cancels all outstanding speech',async()=>{
   const calls=[],sources=[],started=[]
   const ctx={state:'running',decodeAudioData:async b=>b,createGain:()=>({gain:{},connect(){},disconnect(){}}),

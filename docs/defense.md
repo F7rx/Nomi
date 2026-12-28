@@ -66,13 +66,13 @@ Each stage can be inspected, tested and replaced, and business rules can sit bet
 Speech starts after the first phrase instead of the whole reply. The default English voice is Piper, which makes a short phrase in about 0.2 seconds. Kokoro takes about 0.35 seconds on the CPU, since switching from its quantized file to full precision made it more than three times faster. Whisper starts transcribing during the pause that ends a question, so part of its work is done before the turn closes. Starting with `npm run present` loads the models and asks one desk question before anyone arrives, and the prompt stays under a few hundred words.
 
 **What does voice activity detection do?**
-It measures sound energy in 20 ms frames and ends the turn after about 0.9 seconds of silence. A shorter pause would cut people off. A longer one would feel slow. After 0.34 seconds Nomi already transcribes a draft. If you go on talking, the draft is thrown away.
+It tells a voice apart from other sound and ends the turn after about 0.9 seconds without one. Nomi uses Silero, a small neural network that runs in the browser and scores every 32 ms. The first version only measured loudness, so typing on a keyboard counted as speech. If the Silero file is missing, Nomi falls back to loudness. A shorter pause would cut people off. A longer one would feel slow. After 0.34 seconds Nomi already transcribes a draft. If you go on talking, the draft is thrown away.
 
 **How does the wake word trigger and go back to sleep?**
 A small Python program listens to the microphone in 80 ms frames. openWakeWord turns each frame into a score for "Hey Jarvis". Two frames in a row above 0.5 send the single word `wake` to the browser over a local WebSocket, and no audio is sent. The browser then opens the microphone for one question. After the answer, or about seven seconds of silence, it stops listening until the next wake phrase. An eight-second cooldown prevents double triggers.
 
 **How does barge-in work, and why does Nomi not interrupt itself?**
-During a reply the microphone stays open. When it detects speech, playback gets quieter while Whisper transcribes. If the words are different from what Nomi is saying, playback stops and the new question is sent. If they match, it was only the speaker echo and playback continues. Headphones make this more reliable.
+During a reply the microphone stays open. When it detects a voice, playback pauses at once while Whisper transcribes. If the words are different from what Nomi is saying, the reply ends and the new question is sent. If they match, it was only the speaker echo and playback continues from the same word. After two echoes, only a louder voice pauses it straight away. Headphones make this more reliable.
 
 **How do you make guide answers sound natural?**
 The model writes one or two short sentences without Markdown. Code then makes sure the reply names its source, as in "According to our Collection guide", while the exact passage and its ID appear only on screen.

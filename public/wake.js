@@ -31,6 +31,11 @@ function echoed(word,spoken){
   })
 }
 
+const isEcho=(line,output)=>{
+  const words=normalize(line).split(' ').filter(w=>w.length>2),spoken=normalize(output).split(' ')
+  return words.length>0&&words.filter(w=>echoed(w,spoken)).length>=words.length/2
+}
+
 // Ignore words that the speakers may be feeding back to the microphone.
 // Never put any ambient or interim results into the transcript.
 export function distinctSpeech(line,output,final){
@@ -56,15 +61,20 @@ export function distinctSpeech(line,output,final){
 }
 
 // For push-to-talk conversations the user may opt into local Whisper during
-// playback. Lower volume on speech onset, but only cut on a distinct final.
-export function watchReply({record,allowed,duck,interrupt,finished,fail}){
+// playback. Freeze playback when a voice starts. Continue it only when that was
+// an echo or no question at all.
+// With loud speakers the microphone hears Nomi too. Once that is confirmed twice,
+// only a louder voice freezes playback at once. A quieter one still cuts in after its
+// words are recognized, and proves that the level was too high.
+let echoLevel=0,echoes=[]
+export function watchReply({record,allowed,hold,interrupt,finished,fail}){
   let capture,output='',active=false,ended=false,closed=false
   function cancel(){
     if(closed)return
     closed=true
     capture?.abort()
     capture=null
-    duck(false)
+    hold(false)
   }
   function next(){
     if(closed||!allowed())return cancel()
@@ -73,12 +83,22 @@ export function watchReply({record,allowed,duck,interrupt,finished,fail}){
         if(closed||current!==capture)return
         if(!allowed())return cancel()
         active=true
-        duck(true)
+        if(!echoLevel)hold(true)
       },
-      onText(text,ms){
+      onLevel(loudness){
+        if(!closed&&current===capture&&active&&echoLevel&&loudness>=echoLevel)hold(true)
+      },
+      onText(text,ms,details){
         if(closed||current!==capture)return
         if(!allowed())return cancel()
-        if(!distinctSpeech(text,output,true))return reset()
+        if(!distinctSpeech(text,output,true)){
+          if(details?.loudness&&isEcho(text,output)){
+            echoes=[...echoes,details.loudness].slice(-6)
+            if(echoes.length>1)echoLevel=Math.min(.2,Math.max(...echoes)*1.25)
+          }
+          return reset()
+        }
+        if(details?.loudness<echoLevel){echoLevel=0;echoes=[]}
         cancel()
         interrupt(text,ms)
       },
@@ -93,7 +113,7 @@ export function watchReply({record,allowed,duck,interrupt,finished,fail}){
   }
   function reset(){
     active=false
-    duck(false)
+    hold(false)
     if(ended){cancel();finished()}
     else next()
   }

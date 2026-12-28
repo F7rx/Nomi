@@ -246,7 +246,7 @@ export function workspace({embeddings,api,el,dialog,modal,button,option,notice,r
         const ranked=await semantic(items,term,api)
         if(q.value===term)results(ranked)
       }catch{if(q.value===term)box.textContent='Embedding model unavailable. Use keyword search or install the configured Ollama embedding model.'}
-    },'sparkles')
+    },'text-search')
     for(const prompt of ['Ask Nomi','Generate a quiz','Make revision notes']){
       button(actions,prompt,()=>{
         const top=shown.slice(0,4)

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {logo,maker} from '../public/logos.js'
+import {readdirSync,readFileSync} from 'node:fs'
+import {logo,maker,badge} from '../public/logos.js'
 import {chatModels} from '../hub/catalog.mjs'
 
 test('models, providers and chips find their maker, and unknown names stay plain',()=>{
@@ -12,6 +13,13 @@ test('models, providers and chips find their maker, and unknown names stay plain
   assert.equal(logo(''),'')
 })
 
+test('the interface has no sparkles icon, and the NVIDIA badge is the plain logo',()=>{
+  const dir=new URL('../public/',import.meta.url)
+  for(const file of readdirSync(dir).filter(name=>/\.(js|css|html)$/.test(name)))assert.doesNotMatch(readFileSync(new URL(file,dir),'utf8'),/sparkle/i,file)
+  assert.equal(badge('nvidia').match(/<svg/g).length,2)
+  assert.doesNotMatch(badge('nvidia'),/gradient|filter/i)
+  assert.equal(badge('amd'),logo('amd'))
+})
 test('logos contain drawing markup only and never share gradient ids',()=>{
   for(const id of ['qwen','nvidia','amd','intel','gemini','openai','groq','openrouter','ollama','meta','gemma','mistral','deepseek','microsoft','ibm','huggingface']){
     const svg=logo(id)

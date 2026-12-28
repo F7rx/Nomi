@@ -40,7 +40,7 @@ export function splitVoice(text){
 export function neuralSynth(voice,rate,volume,ctx=context,request=fetch){
   const controller=new AbortController()
   const {signal}=controller
-  let gainNode,soft=false,current,prepared,stopMeter=()=>{}
+  let gainNode,held=false,current,prepared,stopMeter=()=>{}
   async function load(text){
     const start=performance.now()
     const deadline=AbortSignal.any([signal,AbortSignal.timeout(60000)])
@@ -73,9 +73,15 @@ export function neuralSynth(voice,rate,volume,ctx=context,request=fetch){
   }
   return {
     prepare,
-    duck(enabled){
-      soft=enabled
-      gainNode?.gain.setTargetAtTime(volume*(soft ? .12 : 1),ctx.currentTime,.035)
+    /** Freeze playback in place while the student talks. It can continue from the same word. */
+    hold(on){
+      held=on
+      if(!current)return
+      const now=ctx.currentTime
+      gainNode.gain.cancelScheduledValues(now)
+      gainNode.gain.setTargetAtTime(on?0:volume,now,.012)
+      current.playbackRate.cancelScheduledValues(now)
+      current.playbackRate.setValueAtTime(on?0:1,on?now+.06:now)
     },
     async speak(item){
       try{
@@ -91,7 +97,8 @@ export function neuralSynth(voice,rate,volume,ctx=context,request=fetch){
           const source=current=ctx.createBufferSource()
           source.buffer=clip.buffer
           const gain=gainNode=ctx.createGain()
-          gain.gain.value=volume*(soft ? .12 : 1)
+          gain.gain.value=held?0:volume
+          if(held)source.playbackRate.value=0
           source.connect(gain)
           gain.connect(ctx.destination)
           if(ctx.createAnalyser&&window.matchMedia?.('(prefers-reduced-motion:no-preference)').matches){

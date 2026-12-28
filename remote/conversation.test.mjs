@@ -48,12 +48,12 @@ function microphone(){
   const mic=watchReply({
     allowed:()=>allowed,
     record:opts=>{const capture={...opts,abort(){this.closed=true}};calls.push(capture);return capture},
-    duck:value=>levels.push(value),interrupt:q=>sent.push(q),finished:()=>finished++,fail:assert.fail
+    hold:value=>levels.push(value),interrupt:q=>sent.push(q),finished:()=>finished++,fail:assert.fail
   })
   mic.add('The capital of Morocco is Rabat.')
   return {calls,mic,levels,sent,block:()=>{allowed=false},get finished(){return finished}}
 }
-test('Whisper lowers volume on speech, rejects echo, then handles one interruption',()=>{
+test('Speech pauses the reply, an echo lets it go on, then handles one interruption',()=>{
   const {calls,mic,levels,sent}=microphone()
   calls[0].onSpeech()
   assert.equal(levels.at(-1),true)
@@ -120,4 +120,26 @@ test('a spoken forty written as 4T is priced as 40, and ordinary text is left al
   assert.equal(spokenTens('How much for 4T black and white pages?'),'How much for 40 black and white pages?')
   assert.equal(spokenTens('6TY color pages'),'60 color pages')
   for(const same of ['order 1042','4 t-shirts','a 4TB disk','40 pages','the T4 card'])assert.equal(spokenTens(same),same)
+})
+
+test('after a confirmed echo, only a louder voice freezes the reply at once',()=>{
+  const {calls,levels,sent}=microphone()
+  calls[0].onSpeech()
+  assert.equal(levels.at(-1),true,'the first voice freezes playback')
+  calls[0].onText('capital of Morocco is',0,{loudness:.04})
+  assert.equal(levels.at(-1),false,'an echo lets it continue')
+  calls[1].onSpeech()
+  assert.equal(levels.at(-1),true,'one echo proves nothing yet')
+  calls[1].onText('Morocco is Rabat',0,{loudness:.04})
+  const before=levels.length
+  calls[2].onSpeech()
+  calls[2].onLevel(.04)
+  assert.equal(levels.length,before,'the same echo is ignored')
+  calls[2].onLevel(.09)
+  assert.equal(levels.at(-1),true)
+  calls[2].onText('What about France?',0,{loudness:.03})
+  assert.deepEqual(sent,['What about France?'])
+  const next=microphone()
+  next.calls[0].onSpeech()
+  assert.equal(next.levels.at(-1),true,'a quiet real question resets what was learned')
 })
