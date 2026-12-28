@@ -166,7 +166,11 @@ Every question goes through the running system, and a turn passes only if the sp
 | `hub/` | The model page: setups, downloads, switching and API keys |
 | `remote/` | Launcher, model gateway and integration tests |
 | `optional/` | The openWakeWord listener as a separate Python program |
-| `docs/` | Architecture, setup, evaluation and defense guide |
+| `docs/` | Architecture, setup, evaluation, [design decisions](docs/decisions.md) and plans |
+
+## What is next
+
+Nomi answers for one print desk today. The next goal is to let anyone turn it into an assistant for their own café, club or shop, by adding documents and a price list instead of code. The [plan](docs/plans/make-it-your-own.md) is open for comments.
 
 ## Contributing
 
