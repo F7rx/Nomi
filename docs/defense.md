@@ -83,6 +83,12 @@ The model writes one or two short sentences without Markdown. Code then makes su
 **How do you know it works?**
 Unit tests cover the rules and tools. A live suite sends real questions through n8n and scores each reply, and a second set was written after tuning. The results, including the misses, are in [Evaluation](evaluation.md).
 
+**What are the plugins, and can one break something?**
+A plugin adds a command such as `/calc`. Some are small tools written in code, so the answer is exact. The others are instructions that go to the local model together with the message. Anyone can write or import one, but an imported plugin is text only and Nomi never runs code from it. A plugin message never goes to the print desk. It has no access to prices, orders or tickets, so it cannot change them.
+
+**What does Nomi keep about the student?**
+The chats and sent photos, in a SQLite file on this computer. The Library lists all of it and can export or delete it. A recording is turned into text and thrown away. In presentation mode everything stays in the browser tab and disappears with it.
+
 **What would break in real use?**
 Accents and classroom noise, questions the guides do not cover, and the missing student login. One GPU also answers one student at a time.
 
@@ -94,4 +100,5 @@ Add login before showing orders, connect the real order system, test the microph
 - **Microphone or room noise:** use **Samples** to send a bundled recording, or type.
 - **n8n stops:** ask again. It restarts by itself in about 20 seconds.
 - **Slow first answer:** the model is still loading. Wait until the console says that the print desk is warmed up.
-- **Port in use:** close other Nomi sessions. It needs 5689, 5690 and 13221.
+- **Nomi is already open:** press Enter in the new window. It closes the other one and continues.
+- **Port in use by another program:** Nomi names the port. It needs 5689, 5690 and 13221.

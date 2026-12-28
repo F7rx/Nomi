@@ -10,6 +10,8 @@ import {marked} from '/marked.js'
 import {workspace} from './study.js'
 import {memoryRequest,command,semantic,chatDrafts,searchChats,tabHistory} from './logic.js'
 import {capture,extract} from './library.js'
+import {pluginStore,pluginPanel,slashMenu,expand} from './plugins.js'
+import {libraryPanel,without} from './storage.js'
 const present=window.location.pathname==='/present'
 const $=s=>document.querySelector(s)
 const el=(tag,text,parent)=>{
@@ -59,6 +61,24 @@ async function api(path,data){
   return res.json()
 }
 const config=await api('config')
+// Photos go to the local database, or stay in this tab during a presentation.
+const photoKey='nomiPhoto-',shownPhotos=new Map()
+const keepPhotos={get:()=>stored.nomiKeepPhotos!=='off',set:on=>{stored.nomiKeepPhotos=on?'on':'off'}}
+const photoSource=id=>shownPhotos.get(id)??(present?window.sessionStorage.getItem(photoKey+id):'/photo/'+id)
+async function keepPhoto(id,shot){
+  if(!present)return api('photo',{id,image:shot})
+  // The tab has little room, so it keeps a small copy.
+  const picture=await createImageBitmap(await (await fetch('data:image/jpeg;base64,'+shot)).blob())
+  const scale=Math.min(1,480/Math.max(picture.width,picture.height)),small=document.createElement('canvas')
+  small.width=picture.width*scale;small.height=picture.height*scale
+  small.getContext('2d').drawImage(picture,0,0,small.width,small.height)
+  window.sessionStorage.setItem(photoKey+id,small.toDataURL('image/jpeg',.75))
+}
+function dropTabPhotos(){
+  const kept=JSON.stringify(tabChats?.chats()??[])
+  for(const key of Object.keys(window.sessionStorage))if(key.startsWith(photoKey)&&!kept.includes(key.slice(photoKey.length)))window.sessionStorage.removeItem(key)
+}
+const plugins=pluginStore(window.localStorage)
 const student=config.services?await import('./student.js'):null
 if(student&&config.vad)import('./vad.js').then(vad=>vad.loadVoiceModel())
 function showService(article,service){
@@ -128,7 +148,7 @@ $('#resetDemo').onclick=()=>{
   if(chats.length||current.messages.length||input.value||attachment){
     modal('Clear this presentation?')
     el('p','This removes the chats in this tab.',dialog)
-    option('Clear and start again',async()=>{tabChats?.clear();drafts.clear();openChat(null,true);await refresh()},'rotate-ccw')
+    option('Clear and start again',async()=>{tabChats?.clear();dropTabPhotos();drafts.clear();openChat(null,true);await refresh()},'rotate-ccw')
   }else openChat()
 }
 
@@ -367,6 +387,7 @@ function modal(title){
   releaseReplyMic()
   if(followup||call)stop()
   dialog.replaceChildren()
+  dialog.classList.remove('shelf')
   const heading=el('h2','',dialog)
   el('span',title,heading).id='dialogTitle'
   button(heading,'',()=>dialog.close(),'x').ariaLabel='Close'
@@ -387,32 +408,34 @@ function topicIcon(c){
   const kind=c.messages.findLast(m=>m.service)?.service.kind
   return {quote:'calculator',lookup:'package-check',hours:'clock',ticket:'ticket',handoff:'shield-alert',policy:'book-open',plan:'graduation-cap'}[kind]??(c.messages.some(m=>m.hadImage)?'image':'message-circle')
 }
+const findChat=id=>id===current.id?current:unsavedBranches.get(id)||chats.find(chat=>chat.id===id)
+/** Open a chat, and show one of its messages. */
+function goTo(id,index){
+  const show=()=>{
+    if(index===undefined)return
+    const match=log.children[index]
+    match?.scrollIntoView({block:'center'})
+    match?.classList.add('match')
+    setTimeout(()=>match?.classList.remove('match'),2500)
+  }
+  if(id===current?.id){
+    dialog.close()
+    if(mobile())sidebar(false)
+    return show()
+  }
+  const chat=findChat(id)
+  if(chat)navigate(structuredClone(chat),show)
+  else notice('This chat is no longer available.')
+}
 function historyList(parent,items){
   parent.replaceChildren()
   if(!items.length) el('p',parent===$('#history')?'No chats yet':'No matching chats',parent)
   for(const {chat:c,index,snippet} of items){
-    const latestChat=()=>c.id===current.id?current:unsavedBranches.get(c.id)||chats.find(chat=>chat.id===c.id)
+    const latestChat=()=>findChat(c.id)
     const row=el('div','',parent)
     row.dataset.chat=c.id
     if(c.id===current?.id)row.className='current'
-    const open=button(row,c.title,()=>{
-      const show=()=>{
-        if(index===undefined)return
-        const match=log.children[index]
-        match?.scrollIntoView({block:'center'})
-        match?.classList.add('match')
-        setTimeout(()=>match?.classList.remove('match'),2500)
-      }
-      if(c.id===current?.id){
-        dialog.close()
-        if(mobile())sidebar(false)
-        show()
-      }else{
-        const chat=latestChat()
-        if(chat)navigate(structuredClone(chat),show)
-        else notice('This chat is no longer available.')
-      }
-    })
+    const open=button(row,c.title,()=>goTo(c.id,index))
     if(parent.id==='history'){
       open.title=c.title
       open.dir='auto'
@@ -628,8 +651,18 @@ function message(m,index=current.messages.length-1){
       el('summary',m.file.name,file)
       el('pre',m.content.slice(m.file.offset).trim(),file)
     }
+    if(m.photo&&photoSource(m.photo)){
+      const thumb=el('img','',article)
+      thumb.className='sent-photo'
+      thumb.alt='Attached photo'
+      thumb.onerror=()=>thumb.remove()
+      thumb.src=photoSource(m.photo)
+    }
     button(article,current.temporary?'Edit message':'Edit in branch',()=>branch(current,index,()=>editPrompt(m)),'pencil')
-  }else incomplete(article,m,index)
+  }else{
+    if(m.by)el('small',m.by,article).className='provider-mark'
+    incomplete(article,m,index)
+  }
   return content
 }
 function navigate(c,after){
@@ -793,7 +826,9 @@ $('#tool').onclick=()=>{
   }}),'graduation-cap')
   if(config.vision)option('Capture one screen frame',()=>attach(),'monitor')
   if(voiceDesk.model)option('Transcribe a recording',voiceDesk.upload,'file-audio')
-  if(!present)option('Search documents',desk.library,'library')
+  option('Library',library.open,'library')
+  option('Plugins',pluginPage.open,'blocks')
+  if(!present)option('Search documents',desk.library,'text-search')
   if(!present)option('Daily briefing',desk.briefing,'sunrise')
   chips.forEach((b,i)=>option(b.textContent,()=>promptFor(i)))
 }
@@ -808,8 +843,16 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   const text=question+attachment
   if(!text)return
   if(image&&engine.mode!=='local')return notice('Photos stay on this computer. Choose a local model to send one.')
+  const asked=handsFree||image?null:plugins.match(input.value)
+  const about=asked&&(asked.text+attachment).trim(),plugin=asked?.plugin
+  if(asked){
+    if(!plugin.on)return notice('Turn on '+plugin.name+' in Plugins first.')
+    if(!about&&plugin.id!=='date')return notice(plugin.example?'Add your text, for example: /'+plugin.command+' '+plugin.example:'Write your text after /'+plugin.command+'.')
+    // The page labels in an attached file are ours, not part of the text.
+    if(plugin.run)return runTool(plugin,about.replace(/^\[.* · (?:page|slide|section) \d+\]$/gm,'').trim(),text)
+  }
   if(needsModel&&!cloudOnly()){studioPanel.open('setups');return notice('Choose a model first. Your draft is safe.')}
-  const memory=!present&&!attachment&&!image&&memoryRequest(text)
+  const memory=!present&&!asked&&!attachment&&!image&&memoryRequest(text)
   if(memory){
     if(current.temporary||campus||engine.mode!=='local')return notice('Personal memory is available in a normal local chat. Nothing was stored.')
     if(memory.show){
@@ -822,14 +865,14 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   const requested=!present&&!handsFree&&!attachment&&!image&&!current.temporary&&command(text)
   if(requested)return desk.edit(requested,()=>{input.value='';update();notice('Saved')})
   if(!present&&!handsFree&&!attachment&&!image&&!current.temporary&&/^\/?(briefing|daily briefing)$/i.test(text))return desk.briefing()
-  if(campus&&(attachment||text.length>400))return notice('Ask the print desk a question under 400 characters. You can attach one photo.')
+  if(campus&&!asked&&(attachment||text.length>400))return notice('Ask the print desk a question under 400 characters. You can attach one photo.')
   if(engine.mode!=='local'){
     if(attachment||image||handsFree&&!studioPanel.consent)return notice('Choose a local model for hands-free chat or documents.')
     if(studioPanel.consent)confirmed=true
     if(!confirmed){
       if(text.length>1200)return notice('Shorten the question or use a local model.')
       const calling=call
-      return studioPanel.confirm(text,()=>{if(input.value.trim()===text){call=calling;send(auto,handsFree,stt,true)}})
+      return studioPanel.confirm(asked?expand(plugin,about):text,()=>{if(input.value.trim()===text){call=calling;send(auto,handsFree,stt,true)}})
     }
   }
   if(offline&&!cloudOnly()){checkLink();return notice('Model offline. Draft kept. Send again after reconnecting.')}
@@ -843,12 +886,12 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   pipeline.update({pending:true,stats})
   voiceDesk.reset()
   $('#metrics').textContent='Waiting for first text…'
-  const c=current, task=busy=new AbortController(),deskTurn=campus
+  const c=current, task=busy=new AbortController(),deskTurn=campus&&!asked
   task.handsFree=handsFree
   let finished
   task.finished=new Promise(resolve=>{finished=resolve})
   const aloud=!muted&&Number(prefs.volume??1)>0
-  const replyLanguage=deskTurn||present?'':replyLocale(question,handsFree?wakeLang:prefs.language)
+  const replyLanguage=deskTurn||asked||present?'':replyLocale(question,handsFree?wakeLang:prefs.language)
   const audio=aloud&&!document.hidden?playback(replyLanguage||(handsFree||(!auto&&present)?wakeLang:playbackLanguage()),auto&&!handsFree,event=>{
     if(stats.audio!=null||current!==c)return
     stats.audio=Math.round(performance.now()-started)
@@ -858,9 +901,15 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     pipeline.update({service:answer.service,stats})
     $('#metrics').textContent=metrics(stats)
   },handsFree):null
-  const user={role:'user',content:text}
+  const user={role:'user',content:text,at:Date.now()}
+  if(auto||stats.speech)user.via='voice'
+  if(asked)user.to=plugin.name
   if(attachment)user.file={name:attachmentName,offset:question.length}
   if(image)user.hadImage=true
+  if(image&&!c.temporary&&keepPhotos.get()){
+    user.photo=crypto.randomUUID()
+    shownPhotos.set(user.photo,image)
+  }
   if(!c.title)c.title=(input.value.trim()||attachmentName||question).slice(0,52)
   unsavedBranches.delete(c.id)
   delete c.branch
@@ -873,8 +922,8 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
   if(audio&&handsFree&&conversation&&canInterrupt)wake.monitor('')
   const sent=message(user).parentElement
   sent.classList.add('new-turn')
-  if(shot){
-    // Shown for this session only. Photos are never written to chat history.
+  if(shot&&!user.photo){
+    // Not kept: shown until this chat is closed, and never written down.
     const thumb=el('img','',sent)
     thumb.className='sent-photo'
     thumb.alt='Attached photo'
@@ -921,9 +970,15 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     append(chunk)
     if(!task.signal.aborted)audio?.push(part.spoken||chunk,!!part.service)
   }
+  const messages=context(c.messages)
+  if(asked)messages.at(-1).content=expand(plugin,about)
   try{
-    if(!c.temporary){await api('save',c);await refresh()}
-    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:present||c.temporary,messages:context(c.messages),image:shot,replyLanguage,spoken:auto,readAloud:!!audio,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
+    if(!c.temporary){
+      await api('save',c)
+      if(user.photo)await keepPhoto(user.photo,shot).catch(()=>notice('This photo could not be kept.'))
+      await refresh()
+    }
+    const res=await fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,temporary:present||c.temporary,messages,plugin:!!asked,image:shot,replyLanguage,spoken:auto,readAloud:!!audio&&!asked,campus:deskTurn,engine,cloudConfirmed:confirmed}),signal:task.signal})
     if(!res.ok){const why=await res.json().catch(()=>({}));if(why.error==='cloud')cloudError=why.status;throw Error()}
     let buffer=''
     for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
@@ -985,6 +1040,29 @@ async function send(auto=false,handsFree=false,stt,confirmed=false){
     }catch{notice('Could not save chat. Export a copy from chat options.')}
     finished()
   }
+}
+
+/** A tool answers at once, without a model. */
+async function runTool(plugin,about,content){
+  let result
+  try{result=plugin.run(about)}catch(error){return notice(error.message)}
+  stop()
+  const c=current,user={role:'user',content,at:Date.now(),to:plugin.name}
+  if(attachment)user.file={name:attachmentName,offset:content.length-attachment.length}
+  if(!c.title)c.title=input.value.trim().slice(0,52)
+  unsavedBranches.delete(c.id)
+  delete c.branch
+  c.messages.push(user,{role:'assistant',content:result,by:plugin.name+' · exact, no model used'})
+  input.value=''
+  clearFile()
+  $('main').classList.add('chat')
+  log.tabIndex=0
+  for(const index of [c.messages.length-2,c.messages.length-1])message(c.messages[index],index).parentElement.classList.add('new-turn')
+  render()
+  update()
+  jumpToEnd()
+  if(c.temporary)return
+  try{await api('save',c);await refresh()}catch{notice('Could not save chat. Export a copy from chat options.')}
 }
 
 let voiceAttempt=0
@@ -1578,7 +1656,46 @@ const desk=present?{}:workspace({embeddings:!!config.embed,api,el,dialog,modal,b
 }})
 $('#study').onclick=desk.home
 $('#focusTimer').onclick=desk.focus
-$('#library').onclick=desk.library
+// The Library reads the saved chats, so it never holds a second copy.
+const library=libraryPanel({
+  modal,dialog,button,el,render,notice,present,keepPhotos,photo:photoSource,study:desk.library,
+  chats:()=>chats,
+  openAt:({chat,index})=>goTo(chat,index),
+  async remove({places}){
+    if(busy){notice('Wait for this reply first.');return false}
+    for(const {chat,index} of places){
+      const saved=chats.find(c=>c.id===chat)
+      if(!saved)continue
+      const next=without(saved,index),empty=!next.messages.length
+      await (empty?api('delete',{id:chat}):api('save',next))
+      if(current.id===chat)openChat(empty?null:next,empty)
+    }
+    dropTabPhotos()
+    await refresh()
+    return true
+  },
+  async clear(){
+    if(busy){notice('Wait for this reply first.');return false}
+    for(const {id} of chats){
+      await api('delete',{id})
+      if(current.id===id)openChat(null,true)
+    }
+    dropTabPhotos()
+    await refresh()
+    return true
+  }
+})
+const pluginPage=pluginPanel({store:plugins,modal,dialog,button,el,render,notice,use(plugin){
+  if(mobile())sidebar(false)
+  if(hasDraft())return notice('Finish your draft first.')
+  input.value='/'+plugin.command+' '+plugin.example
+  update()
+  input.focus()
+  input.setSelectionRange(plugin.command.length+2,input.value.length)
+}})
+$('#library').onclick=library.open
+$('#plugins').onclick=pluginPage.open
+slashMenu({store:plugins,input,box:$('#slash'),render,update})
 function artifact(text){
   modal('Reading panel')
   dialog.classList.add('wide')

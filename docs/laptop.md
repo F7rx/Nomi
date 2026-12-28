@@ -10,8 +10,9 @@ Nomi can stay on your desktop computer while you show it on a laptop. The laptop
 ## Every time
 
 1. On the desktop, run `npm run laptop`, or open `extras\Present on Laptop.cmd`.
-2. Wait for the address, such as `https://your-pc.your-network.ts.net`.
-3. On the laptop, open that address in Chrome or Edge and allow the microphone.
+2. If Nomi is already open in another window, press Enter to close that one.
+3. Wait for the address, such as `https://your-pc.your-network.ts.net`.
+4. On the laptop, open that address in Chrome or Edge and allow the microphone.
 
 The first visit takes a few seconds longer while the certificate is made and the voice files are copied. The n8n editor is shared at the same address with `:8443`. Press Enter in the desktop window to stop. The address then stops working.
 

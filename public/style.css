@@ -216,7 +216,7 @@ dialog .entry{margin:12px 0;padding:15px;background:var(--side);border-radius:14
 .timer-custom input[type=number]{margin-top:6px}
 .timer-custom button{width:112px;min-height:46px}
 #notice{position:fixed;bottom:55px;max-width:min(92vw,520px);left:50%;transform:translateX(-50%);padding:12px 18px;background:var(--ink);color:var(--bg);border-radius:14px;z-index:5;width:max-content;overflow-wrap:anywhere}
-#resetDemo,#fullscreen,.present .tiles,.present #present,.present .profile,.present #private,.present #clock,.present #tool,.present #model svg{display:none}
+#resetDemo,#fullscreen,.present #calendar,.present #study,.present #focusTimer,.present #present,.present .profile,.present #private,.present #clock,.present #tool,.present #model svg{display:none}
 .present #resetDemo,.present #fullscreen{display:flex}
 .present .compose-area,.present #log{width:min(920px,92%)}
 .present article,.present #composer textarea{font-size:clamp(18px,1.55vw,25px)}

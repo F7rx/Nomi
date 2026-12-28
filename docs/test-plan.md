@@ -31,6 +31,9 @@ The app has the same checks built in: open **Campus desk**, then **Run guided te
 | Escalation | "I am furious. Get me a supervisor." | An apology and a ticket |
 | Latency panel | Ask any question and open **Live trace** | Times for transcription, search, agent, tools, voice, first text and first audio |
 | Models | Open **Models**, press **Test speed**, then play two voices | The setup in use is marked, the speed is shown and each voice plays |
+| Plugins | Type `/`, choose `/calc` and send `(40 * 0.5) * 0.9`. Then `/translate to Spanish: Good morning` | 18 at once without a model, then a translation |
+| Library | Send a typed question, a spoken one and a photo, then open **Library** | All three are listed. **Open in chat**, search, export and delete work |
+| Second window | Start Nomi while it is already open | It offers to close the first window and continues by itself |
 | Interface | Switch theme, narrow the window, use only the keyboard | Everything stays readable and reachable |
 | Motion | Choose **Turn off animated effects** in Settings, or in the ⋯ menu while presenting, or turn on reduced motion in Windows | The background and transitions stop. Every feature still works |
 

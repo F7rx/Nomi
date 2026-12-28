@@ -25,6 +25,7 @@ Nomi is a cascading voice pipeline. Each stage does one job and hands plain data
 | Setups, downloads, switching, API keys | [hub/](../hub) | Only the launcher starts Ollama. Keys stay in the server process |
 | Speech in and out | [ai.mjs](../campus/ai.mjs), [piper.mjs](../campus/piper.mjs) | Local ONNX models |
 | Wake word | [jarvis.js](../public/jarvis.js) | openWakeWord in the page, so it hears the microphone of the device in front of you |
+| Library and plugins | [storage.js](../public/storage.js), [plugins.js](../public/plugins.js) | The Library is a view of the saved chats. Exact tools run in the page, other [plugins](plugins.md) are prompts |
 | Laptop access | [laptop-share.mjs](../remote/laptop-share.mjs) | A checkpoint for the owner's Tailscale account. The local server still trusts only this computer |
 | Interface | [public/](../public) | Plain HTML, CSS and JavaScript with no build step. Decorative motion lives in `motion.js` and `sidebar.js`, follows the system's reduced motion setting and can be turned off in Settings |
 
@@ -66,8 +67,10 @@ A failed tool answer is replaced by the tool's own sentence. A failed policy ans
 - Every service listens on `127.0.0.1`. The server, gateway and n8n webhook refuse requests from other web pages.
 - [Local-Only.cjs](../campus/Local-Only.cjs) stops the n8n process from opening connections to anything except its own ports.
 - No tool can pay, refund or change an order. Tricking the model has no such action to trigger.
-- Photos and audio stay on the computer and are never written to chat history. n8n keeps the inputs of its last 50 runs locally for up to 24 hours, including attached photos. Set `NOMI_N8N_HISTORY=0` to turn that off.
+- Photos and audio stay on the computer. A sent photo is saved in the local database with its chat and deleted with it. The student can turn that off in the Library. Audio is never saved, only its text. n8n keeps the inputs of its last 50 runs locally for up to 24 hours, including attached photos. Set `NOMI_N8N_HISTORY=0` to turn that off.
 - Cloud models are off until a student allows them, for one question or for one tab. The question, guide passages, tool results and up to four recent desk turns are sent. Photos are not. Audio is sent only if cloud listening is turned on for that tab.
+- The Library reads the saved chats, so there is no second copy to forget. Deleting an entry removes the question, its answer and its photo.
+- Imported plugins are text for the model. No code from a plugin file is run, and a plugin message has no access to the desk's tools.
 - API keys never reach the browser, n8n or the logs. Remembered keys are encrypted with the Windows account through DPAPI.
 - There is no student login. A real deployment needs one before it shows order details.
 

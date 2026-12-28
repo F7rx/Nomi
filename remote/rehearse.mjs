@@ -13,6 +13,7 @@ import {bridge} from './bridge.mjs'
 import {execute} from './telegram.mjs'
 import {performance} from 'node:perf_hooks'
 import {fileURLToPath} from 'node:url'
+import {makeRoom} from './takeover.mjs'
 import {createInterface} from 'node:readline/promises'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:net'
@@ -81,6 +82,15 @@ if(testing){
   process.env.NOMI_DB='data/desktop-test.sqlite'
   process.env.NOMI_PC_TEST='1'
   console.log('Main PC test. Separate test history. No laptop connection needed.')
+}
+if(interactive&&!hosting&&!testing&&!tray){
+  const keyboard=createInterface({input:process.stdin})
+  try{
+    await makeRoom({ui:13219,ports:[5689,13221],async enter(){
+      await Promise.race([once(keyboard,'line'),once(keyboard,'close').then(()=>{throw Error('Nomi is still open in the other window.')})])
+    }})
+  }catch(error){console.error('\n  '+error.message+'\n');process.exit(1)}
+  finally{keyboard.close();process.stdin.pause()}
 }
 if(hosting&&!/^[a-f0-9]{64}$/i.test(process.env.NOMI_BRIDGE_KEY||''))throw Error('Configure NOMI_BRIDGE_KEY first. See README.md.')
 async function stopChild(child){
@@ -207,6 +217,8 @@ try{
   const uiPort=await availablePort(testing?13220:13219)
   app=spawn(process.execPath,['server.js',classic?'--classic':'--text-only'],{cwd:fileURLToPath(new URL('../',import.meta.url)),windowsHide:true,env:{...process.env,NOMI_LOCAL_MODELS:JSON.stringify(config.models),NOMI_WARMING:'1',...(classic?{NOMI_HUB:JSON.stringify({origin:base??'',gpu:main?.gpu??null,store:ownStore||defaultStore(),engine:engineFile,keys:keyFile,library:library()})}:{}),PORT:String(uiPort),OLLAMA_MODEL:model,VISION_MODEL:vision||'',OLLAMA_PORT:new URL(laptop).port},stdio:['ignore','pipe','inherit','ipc']})
   app.on('message',async message=>{
+    // A new Nomi window asked this one to make room.
+    if(message==='quit'){console.log('Another Nomi window is taking over. Closing this one.');return requestStop()}
     if(message?.type!=='hub')return
     const answer={type:'hub',id:message.id}
     try{answer.result=await hubActions[message.op](message)}catch(e){answer.error=e.message;answer.code=e.code}
@@ -217,7 +229,7 @@ try{
   assert.equal((await fetch(ui+'/')).status,200)
   if(classic){
     assert.ok(Array.isArray(await get(ui+'/chats')))
-    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css','/logos.js','/sidebar.js','/sidebar.css','/jarvis.js',...((await get(ui+'/config')).services?['/student.js']:[])]){
+    for(const path of ['/app.js','/style.css','/icons.js','/inter.woff2','/marked.js','/highlight.js','/purify.js','/study.js','/logic.js','/library.js','/present','/live.js','/neural.js','/wake.js','/local-voice.js','/motion.css','/motion.js','/hub.js','/hub.css','/logos.js','/sidebar.js','/sidebar.css','/jarvis.js','/plugins.js','/storage.js','/shelf.css',...((await get(ui+'/config')).services?['/student.js']:[])]){
       const asset=await fetch(ui+path)
       assert.equal(asset.status,200,'Missing '+path)
       await asset.arrayBuffer()
@@ -230,7 +242,7 @@ try{
     if(!(await get(ui+'/config')).services)throw Error('Run Setup-Nomi.cmd to install campus services before presenting.')
     console.log('Preparing the local n8n workflow…')
     const ready=await fetch(ui+'/prepare-services',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(150000)})
-    if(!ready.ok)throw Error('Campus workflow failed to start. Close other Nomi sessions and check ports 5689 and 13221.')
+    if(!ready.ok)throw Error('The n8n workflow did not start. Close any other Nomi or n8n window, then start Nomi again.')
     console.log('n8n is ready. Temporary presentation at '+target)
   }
   if(testing){
@@ -311,12 +323,18 @@ try{
       rl.once('SIGINT',()=>rl.close())
       try{
         console.log('Press Enter here when finished to unload the model and stop Nomi.')
-        await Promise.race([once(rl,'line'),once(rl,'close')])
+        await Promise.race([once(rl,'line'),once(rl,'close'),stopped])
       }finally{rl.close();process.stdin.pause()}
     }else console.log('Bot path without contacting Telegram:',await execute({op:'ask',text:'Reply only with the result of 17 + 8.'},{OLLAMA_MODEL:model},offline))
   }
 }catch(error){
-  if(!tray||!cancel.signal.aborted)throw error
+  if(!cancel.signal.aborted){
+    if(!interactive||testing)throw error
+    // Someone at a print desk needs the reason, not a stack trace.
+    console.error('\n  '+error.message+'\n')
+    if(process.env.NOMI_DEBUG==='1')console.error(error.stack)
+    process.exitCode=1
+  }
 }finally{
   if(tray)requestStop()
   const page=laptopPage
@@ -340,5 +358,6 @@ try{
     }
   }finally{for(const s of servers)await stopChild(s.child)}
 }
-console.log('Nomi stopped. Private server and interface closed.')
+if(process.exitCode)console.log('Nomi closed.')
+else console.log('Nomi stopped. Private server and interface closed.')
 if(interactive)process.exit(process.exitCode??0)

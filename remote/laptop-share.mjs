@@ -92,7 +92,7 @@ export async function shareWithLaptop({ui,n8n=5689,scheme='https',ports=scheme==
   try{
     const address=port=>host+([80,443].includes(port)?'':':'+port)
     for(const [i,port] of [ui,n8n].entries()){
-      const gate=checkpoint({port,login,scheme,host:address(ports[i]),...(i?{closed:url=>/^\/+webhook/i.test(url)}:{home:'/present'})})
+      const gate=checkpoint({port,login,scheme,host:address(ports[i]),...(i?{closed:url=>/^\/+webhook/i.test(url)}:{home:'/present',closed:url=>/^\/+quit/i.test(url)})})
       servers.push(gate)
       gate.listen(0,'127.0.0.1')
       await once(gate,'listening')

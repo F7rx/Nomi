@@ -61,6 +61,11 @@ if(!textOnly)mkdirSync('data',{recursive:true})
 const db = new DatabaseSync(textOnly?':memory:':process.env.NOMI_DB || 'data/nomi.sqlite')
 db.exec('CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, messages TEXT, updated INTEGER)')
 db.exec('CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL)')
+// Photos the student sent. A photo lives as long as a saved chat mentions it.
+db.exec('CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, data BLOB NOT NULL)')
+const photoId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const photosIn=id=>JSON.parse(db.prepare('SELECT messages FROM chats WHERE id=?').get(id)?.messages??'[]').map(m=>m.photo).filter(p=>photoId.test(p))
+const dropUnused=ids=>{for(const id of ids)if(!db.prepare('SELECT 1 FROM chats WHERE instr(messages,?) LIMIT 1').get(id))db.prepare('DELETE FROM photos WHERE id=?').run(id)}
 const records=()=>db.prepare('SELECT body FROM records').all().map(r=>JSON.parse(r.body))
 const ollama='http://127.0.0.1:'+Number(process.env.OLLAMA_PORT||11434)+'/api/'
 let vision=(classic?process.env.VISION_MODEL||providers.vision:process.env.VISION_MODEL||model)||null
@@ -137,7 +142,7 @@ assets['/samples/damaged-print.jpg']='samples/damaged-print.jpg'
 for(const sample of ['pickup','quote','revise','order','refund']){
   assets['/samples/'+sample+'.wav']='samples/'+sample+'.wav'
 }
-for(const file of ['jarvis.js','sidebar.js','sidebar.css','hub.js','hub.css','logos.js','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
+for(const file of ['plugins.js','storage.js','shelf.css','jarvis.js','sidebar.js','sidebar.css','hub.js','hub.css','logos.js','student.js','pipeline.js','pipeline.css','audio-desk.css','audio-desk.js','studio.css','studio.js','motion.css','motion.js']){
   assets['/'+file]='public/'+file
 }
 // The voice detector runs in the page. Its runtime comes with the speech packages.
@@ -193,6 +198,12 @@ export const server = createServer(async (req,res)=>{
       }
       if(classic&&url==='/models')return json({...(hub?await hub.snapshot():{hub:false}),config:{model,models,vision,speechModels,voices:voiceRoute?.voices??[],kokoro},providers:keys.view()})
       if(services&&url==='/tickets')return json((await student()).tickets.list().map(({session,...t})=>t))
+      if(url.startsWith('/photo/')&&photoId.test(url.slice(7))){
+        const photo=db.prepare('SELECT data FROM photos WHERE id=?').get(url.slice(7))
+        if(!photo)return json({},404)
+        res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff'})
+        return res.end(photo.data)
+      }
       if(url==='/chats') return json(db.prepare('SELECT * FROM chats ORDER BY updated DESC').all().map(c=>({...c,messages:JSON.parse(c.messages)})))
     }
     if(services&&req.method==='POST'&&url==='/transcribe'&&req.headers['content-type']==='application/octet-stream'){
@@ -224,6 +235,12 @@ export const server = createServer(async (req,res)=>{
         raw+=chunk
         if(raw.length>5000000) return json({},413)
       }
+      // The next Nomi window asks this one to close. The laptop page cannot reach this.
+      if(classic&&url==='/quit'){
+        if(!process.send)return json({},404)
+        json({})
+        return void process.send('quit')
+      }
       if(classic&&(url.startsWith('/models/')||url.startsWith('/keys'))){
         const {name,provider,key,remember,id}=JSON.parse(raw)
         // Keep replies and the reason apart from the key itself.
@@ -253,7 +270,7 @@ export const server = createServer(async (req,res)=>{
         const done=(await student()).tickets.resolve(JSON.parse(raw).id)
         return json({},done?200:404)
       }
-      const {id,title,messages,record,image,temporary,input,excerpts,spoken,readAloud,replyLanguage,campus=false,engine={},cloudConfirmed}=JSON.parse(raw)
+      const {id,title,messages,record,image,temporary,input,excerpts,spoken,readAloud,replyLanguage,campus=false,engine={},cloudConfirmed,plugin=false}=JSON.parse(raw)
       if(pcTest&&url==='/simulate-offline'){
         simulateUntil=Date.now()+15000
         return json({seconds:15})
@@ -292,8 +309,17 @@ export const server = createServer(async (req,res)=>{
         }else return json({},400)
         return json({})
       }
+      if(classic&&url==='/photo'){
+        const data=typeof image==='string'?Buffer.from(image,'base64'):Buffer.alloc(0)
+        // JPEG only, and only for a chat that is already saved.
+        if(!photoId.test(id)||data.length>3000000||data[0]!==0xff||data[1]!==0xd8||!db.prepare('SELECT 1 FROM chats WHERE instr(messages,?) LIMIT 1').get(id))return json({},400)
+        db.prepare('INSERT OR REPLACE INTO photos VALUES (?,?)').run(id,data)
+        return json({})
+      }
       if(url==='/delete'){
+        const photos=photosIn(id)
         db.prepare('DELETE FROM chats WHERE id=?').run(id)
+        dropUnused(photos)
         return json({})
       }
       // A search result can predate the last streamed reply. Rename only the title.
@@ -304,7 +330,9 @@ export const server = createServer(async (req,res)=>{
       }
       if(!Array.isArray(messages)||!messages.every(m=>['user','assistant'].includes(m.role)&&typeof m.content==='string')) return json({},400)
       if(url==='/save' && !temporary && typeof title==='string'){
+        const photos=photosIn(id)
         db.prepare('INSERT OR REPLACE INTO chats VALUES (?,?,?,?)').run(id,title,JSON.stringify(messages),Date.now())
+        dropUnused(photos)
         return json({})
       }
       if(url==='/generate'||url==='/title'){
@@ -328,7 +356,8 @@ export const server = createServer(async (req,res)=>{
           db.prepare('UPDATE chats SET title=? WHERE id=? AND title=?').run(title,id,JSON.parse(raw).title)
           return json({title})
         }
-        const request=services&&(!image||campus)&&!excerpts?.length&&route(messages,{campus:campus===true})
+        // A plugin has its own instruction. The print desk does not answer it.
+        const request=services&&plugin!==true&&(!image||campus)&&!excerpts?.length&&route(messages,{campus:campus===true})
         if(campus&&!request)return json({error:'Use a short campus question'},400)
         let cloudStatus
         const generate=(body,signal)=>modelReply({config:providers,mode,cloud:target,origin:new URL(ollama).origin,body,signal,desk:!!request})

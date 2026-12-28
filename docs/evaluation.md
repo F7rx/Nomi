@@ -90,8 +90,8 @@ Speech starts after the first phrase. In recorded browser sessions, first audio 
 
 | Suite | Result |
 |---|---|
-| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 190 of 190 |
-| Same tests in a fresh clone | 190 of 190 |
+| Node.js tests for rules, tools, workflow, server, privacy, models and interface | 202 of 202 |
+| Same tests in a fresh clone | 202 of 202 |
 | openWakeWord listener in Python, including real detection on recordings | 4 of 4 |
 
 ## Models and API keys

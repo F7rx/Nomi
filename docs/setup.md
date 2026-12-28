@@ -82,10 +82,10 @@ This path was tested from the page to the answer with a simulated provider, and 
 
 | Data | Where it goes |
 |---|---|
-| Photos | Local models only. Never sent to a cloud provider and never saved in a chat |
+| Photos | Local models only, never a cloud provider. Saved with the chat in `data/` until you delete it. Turn off **Keep the photos I send** in the Library to stop that |
 | Audio | Local models only, unless you turn on cloud listening for a tab. Never saved in a chat |
 | API keys | Memory only, or encrypted in `data/keys.json` if you choose to remember them |
-| Saved chats | An unencrypted SQLite file in `data/`. Temporary chats are not saved |
+| Saved chats | An unencrypted SQLite file in `data/`. Temporary chats are not saved. The **Library** shows everything in it and can export or delete it |
 | Staff tickets | `data/tickets.json`, or memory only in presentation mode |
 | n8n runs | The last 50, for up to 24 hours, in `campus/.runtime/`. They include any attached photo |
 | Allowed cloud questions | The question, guide passages, tool results and up to four recent desk turns go to the provider you chose |
