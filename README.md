@@ -40,8 +40,7 @@ No account or API key is needed. If you prefer a cloud model, bring your own key
 You need Windows 10 or 11, [Node.js 24](https://nodejs.org/), [Ollama](https://ollama.com/download/windows) and Chrome or Edge.
 
 1. Download this repository into a short path such as `C:\Nomi`.
-2. Run `Setup-Nomi.cmd` once. It downloads several GB of packages and speech models.
-3. Open `Start Nomi.cmd`.
+2. Open `Start Nomi.cmd`. The first time, it downloads several GB of packages and speech models. After that it starts right away.
 
 If you have no chat model yet, Nomi looks at your computer and offers one that fits. [Setup](docs/setup.md) covers settings, API keys and problems.
 

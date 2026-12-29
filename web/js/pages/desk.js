@@ -118,7 +118,7 @@ export async function deskPage(){
   el('p','A desk is a small business that Nomi answers for. It knows only what you give it: guides, prices and a list to look things up in.',dialog)
   const grid=box(dialog,'desk-grid')
   let state
-  try{state=await api('desk')}catch{return el('p','Desks need the full setup. Run Setup-Nomi.cmd once.',grid)}
+  try{state=await api('desk')}catch{return el('p','Desks need the full setup. Close Nomi and open Start Nomi.cmd again.',grid)}
   for(const d of state.desks){
     const card=box(grid,'desk-choice','article'),open=d.id===state.active
     card.dataset.state=open?'active':''

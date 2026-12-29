@@ -15,7 +15,8 @@ Clone to a short path such as `C:\Nomi`, because n8n installs a deep folder tree
 
 | Command | What it does |
 |---|---|
-| `Setup-Nomi.cmd` | Installs locked packages, downloads speech and embedding models, imports the n8n workflow and runs the tests |
+| `Start Nomi.cmd` | The only file to open. It starts Nomi. When something is missing, it first installs the locked packages, downloads the speech and embedding models, imports the n8n workflow and runs the tests |
+| `"Start Nomi.cmd" --setup` | Installs everything again |
 | `npm start` | Opens Nomi with saved chats |
 | `npm run present` | Opens Nomi with a temporary database, for demos. Nothing is saved |
 | `npm run laptop` | The same, shown on your laptop through Tailscale. See [Use Nomi from a laptop](laptop.md) |
@@ -100,11 +101,11 @@ The filter that blocks sensitive words in cloud questions is incomplete. Use fic
 |---|---|
 | "Another Nomi is open" | Choose to close it, or press Enter in its window |
 | The model does not fit | Open **Models** and pick a smaller setup. Close games and other programs that use the graphics card |
-| No wake word button | Run `Setup-Nomi.cmd` again. The microphone also has to be allowed for this page |
+| No wake word button | Close Nomi and open `Start Nomi.cmd` again. It installs missing files. The microphone also has to be allowed for this page |
 | Nomi interrupts itself | Use headphones, or turn off **Let me interrupt** under **Settings**, **Voice** |
 | The desk answers after half a minute | n8n stopped and Nomi restarted it. The next answers are quick again |
 | Everything looks wrong after a theme | **Settings**, **Appearance**, **Reset** |
 
 ## Windows launcher
 
-Run `desktop\Install Desktop Shortcut.cmd` to build a small program with a tray icon that starts Nomi without a console window. It is optional.
+Run `npm run desktop` to build a small program with a tray icon that starts Nomi without a console window. It is optional.

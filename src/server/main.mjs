@@ -313,7 +313,7 @@ export const server=createServer(async(req,res)=>{
     if(!raw)return json({},413)
     const data=JSON.parse(raw)
     if(Object.hasOwn(modelActions,url))return await modelAction(url,data,json)
-    if(url.startsWith('/desk/'))return deskReady?await deskAction(url,data,json):json({error:'Run Setup-Nomi.cmd to install the desk.'},503)
+    if(url.startsWith('/desk/'))return deskReady?await deskAction(url,data,json):json({error:'Open Start Nomi.cmd to install the desk.'},503)
     if(Object.hasOwn(actions,url))return await actions[url](data,json,res)
     return json({},404)
   }catch(error){

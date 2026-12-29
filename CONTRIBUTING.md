@@ -30,7 +30,7 @@ Tests cannot judge a microphone, a speaker or a room. Before a release, try thes
 - The wake word from two metres away, with some noise
 - A long code answer, a wide table, a PDF and a pasted error
 - Every page with the keyboard only
-- `Setup-Nomi.cmd` in a fresh folder
+- `Start Nomi.cmd` in a fresh folder
 
 ## Please keep
 

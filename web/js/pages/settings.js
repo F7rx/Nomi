@@ -141,7 +141,7 @@ function voice(page){
     node.setAttribute('aria-checked',String(chosenWord()===id))
     node.disabled=!ready
     el('strong',id==='own'?'“'+ownPhrase()+'”':'“'+name+'”',node)
-    el('small',ready?note:'Needs a file that Setup-Nomi.cmd installs.',node)
+    el('small',ready?note:'Needs a file that is missing. Close Nomi and open Start Nomi.cmd again.',node)
   }
   if(chosenWord()==='own'){
     const form=el('form','',page),field=el('input','',form),problem=el('small','',page)

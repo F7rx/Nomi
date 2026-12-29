@@ -62,7 +62,7 @@ export function stopWake(){
 export async function startWake(){
   if(ears||starting)return
   const word=chosenWord()
-  if(!wordReady(word))return notice('This wake word needs a file that is not installed yet. Run Setup-Nomi.cmd once.')
+  if(!wordReady(word))return notice('This wake word needs a file that is not installed yet. Close Nomi and open Start Nomi.cmd again.')
   const token=starting=performance.now()
   showWake()
   prepareGreeting()

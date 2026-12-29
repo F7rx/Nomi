@@ -18,6 +18,7 @@
 | The black page with moving dots stays, and every animation has a switch | It is what makes Nomi recognizable. Who finds it too much can slow it down or stop it | A plain page that looks like every other chat app |
 | Every colour is a variable | One file decides the look, and a theme is only a few values | Separate style sheets for each theme |
 | Typed questions are answered silently, spoken ones aloud | Reading code aloud helps nobody | Always reading aloud |
+| One file to open: `Start Nomi.cmd` installs what is missing and then starts | Nobody has to know which of four files comes first | A separate setup file and two for the tray program |
 | Removed: calendar, flashcards, focus timer, guided tests, a second wake word system in Python | They belonged to a school project and made the page hard to learn | Keeping every feature |
 
 The folder layout follows two ideas from other projects. [Folder-Structure-Conventions](https://github.com/kriasoft/Folder-Structure-Conventions) suggests short, common names at the top level. [icm-architect](https://github.com/RinDig/icm-architect) suggests folders that explain themselves, one map at the top and entries that all have the same shape. That is why each folder has a short README, [AGENTS.md](../../AGENTS.md) points down to them, and this journal uses one form.

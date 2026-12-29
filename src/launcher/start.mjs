@@ -228,7 +228,7 @@ try{
 
   const target=presenting?ui+'/present':ui
   if(presenting){
-    if(!(await get(ui+'/config')).desk)throw Error('Run Setup-Nomi.cmd to install the desk before presenting.')
+    if(!(await get(ui+'/config')).desk)throw Error('Open Start Nomi.cmd once to install the desk before presenting.')
     console.log('Preparing the local n8n workflow…')
     const ready=await post(ui+'/prepare-desk',{},150000)
     if(!ready.ok)throw Error('The n8n workflow did not start. Close any other Nomi or n8n window, then start Nomi again.')

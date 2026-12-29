@@ -12,6 +12,7 @@
     "start": "node src/launcher/start.mjs --open",
     "present": "node src/launcher/start.mjs --open --present",
     "laptop": "node src/launcher/start.mjs --open --present --laptop --no-browser",
+    "desktop": "node desktop/install.mjs",
     "test": "node --test test/*.test.mjs",
     "evaluate": "node tools/evaluate.mjs",
     "workflow": "node src/workflow/build.mjs",
