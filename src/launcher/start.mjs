@@ -7,7 +7,7 @@
 import {spawn} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {existsSync} from 'node:fs'
+import {appendFileSync,existsSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline/promises'
@@ -19,7 +19,8 @@ import {parseGpu} from '../models/catalog.mjs'
 import {listLibrary,defaultStore} from '../models/library.mjs'
 import {readEngine} from '../models/hub.mjs'
 import {gateway} from './gateway.mjs'
-import {makeRoom,trayApp} from './takeover.mjs'
+import {keepRunning} from './keep.mjs'
+import {listening,makeRoom,trayApp} from './takeover.mjs'
 
 const flag=name=>process.argv.includes('--'+name)
 const checking=flag('check-only'),presenting=flag('present'),tray=flag('tray')
@@ -39,6 +40,10 @@ function requestStop(){
   if(cancel.signal.aborted)return
   cancel.abort()
   finished()
+}
+/** The Windows app shows that Nomi has stopped when this process ends with an error. */
+function giveUp(){
+  if(!cancel.signal.aborted){process.exitCode=1;requestStop()}
 }
 async function stopChild(child){
   if(!child?.pid)return
@@ -136,7 +141,7 @@ async function get(url){
   return r.json()
 }
 
-let main=null,shared=null,app=null,laptopPage=null
+let main=null,shared=null,app=null,laptopPage=null,placement=null,closing=false
 const routes=new Map(),allowed=[],gates=[]
 const library=()=>!ownStore||ownStore===defaultStore()?[]:listLibrary()
 /** What the model page may ask for. Only this process starts or stops Ollama. */
@@ -209,18 +214,23 @@ try{
   console.log(model?'Local model '+model+' ('+(selected.size/1e9).toFixed(1)+' GB).':'No local model yet. Nomi will suggest one that fits this computer.')
 
   const uiPort=await availablePort(ports.ui),ui='http://127.0.0.1:'+uiPort
-  app=spawn(process.execPath,['src/server/main.mjs'],{cwd:root,windowsHide:true,stdio:['ignore','pipe','inherit','ipc'],env:{...process.env,
-    PORT:String(uiPort),OLLAMA_PORT:String(modelPort),OLLAMA_MODEL:model,VISION_MODEL:vision||'',NOMI_LOCAL_MODELS:JSON.stringify(allowed),NOMI_WARMING:'1',
-    NOMI_HUB:JSON.stringify({origin:main?.origin??'',gpu:main?.gpu??null,store:ownStore||defaultStore(),engine:engineFile,keys:keyFile,library:library()})}})
-  app.on('message',async message=>{
-    // A new Nomi window asked this one to make room.
-    if(message==='quit'){console.log('Another Nomi window is taking over. Closing this one.');return requestStop()}
-    if(message?.type!=='hub')return
-    const answer={type:'hub',id:message.id}
-    try{answer.result=await hubActions[message.op](message)}catch(e){answer.error=e.message;answer.code=e.code}
-    if(app.connected)app.send(answer)
-  })
-  await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>{throw Error('The Nomi server did not start.')})])
+  // The first start warms up behind a notice. A restart does not, so the page can be used at once.
+  async function startServer(warming='1'){
+    const child=app=spawn(process.execPath,['src/server/main.mjs'],{cwd:root,windowsHide:true,stdio:['ignore','pipe','inherit','ipc'],env:{...process.env,
+      PORT:String(uiPort),OLLAMA_PORT:String(modelPort),OLLAMA_MODEL:model,VISION_MODEL:vision||'',NOMI_LOCAL_MODELS:JSON.stringify(allowed),NOMI_WARMING:warming,
+      NOMI_HUB:JSON.stringify({origin:main?.origin??'',gpu:main?.gpu??null,store:ownStore||defaultStore(),engine:engineFile,keys:keyFile,library:library()})}})
+    child.on('message',async message=>{
+      // A new Nomi window asked this one to make room.
+      if(message==='quit'){console.log('Another Nomi window is taking over. Closing this one.');return requestStop()}
+      if(message?.type!=='hub')return
+      const answer={type:'hub',id:message.id}
+      try{answer.result=await hubActions[message.op](message)}catch(e){answer.error=e.message;answer.code=e.code}
+      if(child.connected)child.send(answer)
+    })
+    await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('The Nomi server did not start.')})])
+    return child
+  }
+  await startServer()
   const page=await fetch(ui+'/').then(r=>r.text())
   // Every script and style that the page asks for has to be there.
   for(const [,file] of page.matchAll(/(?:src|href)="(\/[^"]+)"/g))if(!(await fetch(ui+file)).ok)throw Error('Missing file '+file)
@@ -230,15 +240,14 @@ try{
   if(presenting){
     if(!(await get(ui+'/config')).desk)throw Error('Open Start Nomi.cmd once to install the desk before presenting.')
     console.log('Preparing the local n8n workflow…')
-    const ready=await post(ui+'/prepare-desk',{},150000)
-    if(!ready.ok)throw Error('The n8n workflow did not start. Close any other Nomi or n8n window, then start Nomi again.')
+    const began=Date.now(),patience=setInterval(()=>console.log('  Still starting n8n ('+Math.round((Date.now()-began)/1000)+' s). The first start on a computer takes the longest.'),20000)
+    const ready=await post(ui+'/prepare-desk',{},290000).catch(()=>null).finally(()=>clearInterval(patience))
+    if(!ready?.ok)throw Error('The n8n workflow did not start. Close any other Nomi or n8n window, then start Nomi again.')
     console.log('n8n is ready.')
   }
   if(tray){
     console.log('NOMI_UI='+ui)
-    for(const child of [app,main?.child].filter(Boolean))child.once('exit',()=>{
-      if(!cancel.signal.aborted){process.exitCode=1;requestStop()}
-    })
+    main?.child.once('exit',giveUp)
   }
   if(checking)console.log('Startup check passed at '+ui)
   else{
@@ -254,14 +263,34 @@ try{
       const seconds=await warmUp(ui,'Reply with the word Ready.')
       const loaded=(await get(main.origin+'/api/ps')).models.find(m=>m.name===model)
       if(loaded?.size_vram>0)device=loaded.size_vram>=loaded.size?'GPU':'GPU + CPU'
-      if(loaded)app.send({type:'placement',model,device,gpuMiB:Math.round(loaded.size_vram/1048576),loadedMiB:Math.round(loaded.size/1048576)})
+      if(loaded)placement={type:'placement',model,device,gpuMiB:Math.round(loaded.size_vram/1048576),loadedMiB:Math.round(loaded.size/1048576)}
+      if(placement)app.send(placement)
       console.log('Model ready on '+device+' in '+seconds+' s.')
       // The first desk question loads the long prompt, the encoder and n8n.
       if(presenting)await warmUp(ui,'When are you open?',{desk:true}).then(s=>console.log('Desk warmed up in '+s+' s.'),()=>console.log('The desk warm-up did not finish. The first answer may be slow.'))
     }
     app.send('ready')
+    keepRunning(app,{
+      start:()=>startServer('0'),
+      stopping:()=>closing||cancel.signal.aborted,
+      lost(why){
+        console.log('\n  The Nomi server stopped by itself ('+why+'). Starting it again. The page reconnects in a few seconds.')
+        try{appendFileSync(join(root,'data/server-stops.txt'),new Date().toISOString()+' '+why+'\n')}catch{}
+      },
+      async back(child){
+        if(placement)child.send(placement)
+        console.log('  Nomi is back.')
+        // The earlier n8n notices that its server is gone and needs a moment to leave.
+        for(let i=0;i<30&&(await Promise.all([ports.n8n,ports.broker].map(listening))).some(Boolean);i++)await sleep(300)
+        await post(ui+'/prepare-desk',{},290000).then(r=>r.arrayBuffer()).catch(()=>{})
+      },
+      gaveUp(){
+        console.log('  Nomi keeps stopping. Close it and open it again.')
+        if(tray)giveUp()
+      }
+    })
     // Everyday chats open at once. n8n starts behind them, so the first desk question does not wait for it.
-    if(!presenting)post(ui+'/prepare-desk',{},150000).then(r=>r.arrayBuffer()).catch(()=>{})
+    if(!presenting)post(ui+'/prepare-desk',{},290000).then(r=>r.arrayBuffer()).catch(()=>{})
     if(tray){
       console.log('NOMI_READY='+device)
       await stopped
@@ -288,6 +317,7 @@ try{
     process.exitCode=1
   }
 }finally{
+  closing=true
   if(tray)requestStop()
   const page=laptopPage
   laptopPage=null

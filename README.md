@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/F7rx/Nomi/actions/workflows/test.yml"><img src="https://github.com/F7rx/Nomi/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <a href="LICENSE"><img src="docs/images/badge-license.svg" alt="MIT license"></a>
   <img src="docs/images/badge-local.svg" alt="Runs fully on your own computer">
   <img src="docs/images/badge-node.svg" alt="Requires Node.js 24">
@@ -39,7 +40,12 @@ No account or API key is needed. If you prefer a cloud model, bring your own key
 
 You need Windows 10 or 11, [Node.js 24](https://nodejs.org/), [Ollama](https://ollama.com/download/windows) and Chrome or Edge.
 
-1. Download this repository into a short path such as `C:\Nomi`.
+1. Download this repository into a short path. Without Git, choose **Code**, then **Download ZIP**.
+
+   ```powershell
+   git clone https://github.com/F7rx/Nomi.git C:\Nomi
+   ```
+
 2. Open `Start Nomi.cmd`. The first time, it downloads several GB of packages and speech models. After that it starts right away.
 
 If you have no chat model yet, Nomi looks at your computer and offers one that fits. [Setup](docs/setup.md) covers settings, API keys and problems.

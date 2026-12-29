@@ -31,6 +31,7 @@ An ordinary chat skips steps 3 to 9 and goes straight to the model.
 | Wake words | [web/js/voice/](../web/js/voice) | In the page, so they hear the microphone of the device in front of you |
 | Look | [appearance.js](../web/js/shared/appearance.js), [tokens.css](../web/css/tokens.css) | Every choice becomes a CSS variable, so no other file knows about colours |
 | Recognizing content | [content.js](../web/js/chat/content.js) | Plain rules, because it has to be instant. It decides the suggestions for a draft and the width of an answer |
+| Starting again after a crash | [keep.mjs](../src/launcher/keep.mjs) | The speech models run inside the server, so a crash in one of them ends it. The launcher is a separate process and survives |
 | Laptop access | [laptop.mjs](../src/launcher/laptop.mjs) | A checkpoint for the owner's Tailscale account |
 
 The Ollama node of n8n points at the gateway instead of at Ollama. That is how switching models or using an API key works without editing the workflow.

@@ -30,16 +30,19 @@ The folder layout follows two ideas from other projects. [Folder-Structure-Conve
 - "Two large lattes" at the print desk led to a question about ink, because the price list had only one item. The tool now says that lattes are not on the list.
 - Nomi opened a ticket that nobody had agreed to. The tool now refuses without a request or a yes. The first version of that rule also stopped complaints and allergy questions from reaching the staff, and the evaluation caught it.
 - The first redesign copied too much. It took the quiet grey page along with the text size, and Nomi lost its own look. The original page came back the same day, and only the answers kept the new form.
+- While Nomi was shown on a laptop, its server disappeared in the middle of a voice chat, without any message. The launcher did not notice, so the page stayed red until somebody started Nomi again. The launcher now does that by itself and writes down the exit code.
+- A copy on a slower computer closed during its first start. n8n needed more than the 90 seconds that Nomi allowed. Nomi now waits up to four and a half minutes.
 - "Hey, not me" woke "Hey Nomi". The comparison is now a little stricter.
 
 ## Checked
 
 - 47 of 48 questions at the café and 93 of 94 at the print shop, through the running system. The first run of the day had 45 and 89.
 - "Hey Nomi", "Hey Jarvis", follow-ups, interruptions and "Stop" in Chrome, with a simulated microphone.
+- The server was ended on purpose in the middle of a question. The page was green again after 1.8 seconds, could hear after 3.5, and answered the next question after 17.
 - n8n was frozen on purpose twice. Nomi restarted it and still answered the question, after about 45 seconds.
 
 The numbers are in [Evaluation](../evaluation.md).
 
 ## Left open
 
-See [What comes next](README.md#what-comes-next). The microphone has not been tried with real people, and nobody outside the project has made a desk yet.
+See [What comes next](README.md#what-comes-next). Why the server disappeared is unknown: a minute of overlapping speech and interruptions on three copies did not make it happen again. The microphone has not been tried with real people, and nobody outside the project has made a desk yet.

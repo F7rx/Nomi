@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process'
-import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync,existsSync,rmSync} from 'node:fs'
 import {resolve as joinPath} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const cwd=fileURLToPath(new URL('.',import.meta.url))
@@ -84,8 +84,14 @@ export async function watched(answer,child,{healthy=()=>alive(3000),every=4000,m
  try{return await answer}finally{clearInterval(timer)}
 }
 export async function startFlow(children){
- if(await alive())throw Error('n8n port '+ports.n8n+' is in use. Close the earlier Nomi session.')
+ // After a restart, the earlier n8n needs a few seconds to leave the port.
+ for(let i=0;await alive();i++){
+  if(i===16)throw Error('n8n port '+ports.n8n+' is in use. Close the earlier Nomi session.')
+  await sleep(500)
+ }
  await install()
+ // n8n waits ten seconds when its last run ended without a goodbye. This one is private and may start at once.
+ rmSync(runtime('.n8n/crash.journal'),{force:true})
  const n8n=spawn(process.execPath,['--require',resolve('stop.cjs'),cli,'start'],{cwd,env,windowsHide:true,stdio:['ignore','pipe','pipe','ipc']})
  let output=''
  for(const stream of [n8n.stdout,n8n.stderr])stream.on('data',b=>{output=(output+b).slice(-7000)})
@@ -94,9 +100,9 @@ export async function startFlow(children){
  n8n.once('exit',(code,signal)=>{
   if(!n8n.expected)console.error('n8n stopped unexpectedly ('+(signal??code)+').\n'+output.slice(-1500))
  })
- for(let i=0;i<180&&n8n.exitCode===null;i++){
-   if(output.includes('Editor is now accessible')&&await alive()){await sleep(800);return}
-   await sleep(500)
+ // The first start on a computer reads thousands of new files. A slow laptop needs minutes for that.
+ for(const until=Date.now()+270000;Date.now()<until&&n8n.exitCode===null;await sleep(500)){
+  if(output.includes('Editor is now accessible')&&await alive()){await sleep(800);return}
  }
  console.error(output.slice(-1200));throw Error('Dedicated n8n failed to start.')
 }

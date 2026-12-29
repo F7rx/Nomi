@@ -103,6 +103,7 @@ The filter that blocks sensitive words in cloud questions is incomplete. Use fic
 | The model does not fit | Open **Models** and pick a smaller setup. Close games and other programs that use the graphics card |
 | No wake word button | Close Nomi and open `Start Nomi.cmd` again. It installs missing files. The microphone also has to be allowed for this page |
 | Nomi interrupts itself | Use headphones, or turn off **Let me interrupt** under **Settings**, **Voice** |
+| The light turns red and then green again | The server stopped by itself and Nomi started it again. Press the voice button to go on. The time and the exit code are in `data/server-stops.txt` |
 | The desk answers after half a minute | n8n stopped and Nomi restarted it. The next answers are quick again |
 | Everything looks wrong after a theme | **Settings**, **Appearance**, **Reset** |
 

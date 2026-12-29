@@ -4,7 +4,7 @@ Everything that runs on the computer. The page is in [`web/`](../web/README.md).
 
 | Folder | Job | Start reading at |
 |---|---|---|
-| `launcher/` | Starts Ollama, the gateway and the server, and stops them again. Shares the page with your own laptop | `start.mjs` |
+| `launcher/` | Starts Ollama, the gateway and the server, starts the server again if it crashes, and stops everything. Shares the page with your own laptop | `start.mjs` |
 | `server/` | The web server: chats, pictures, settings and the files of the page | `main.mjs` |
 | `models/` | What this computer can run, downloads, switching, API keys and talking to a chat model | `chat.mjs` |
 | `speech/` | Whisper, Piper, Kokoro and the embedding model, all without Ollama | `ai.mjs` |

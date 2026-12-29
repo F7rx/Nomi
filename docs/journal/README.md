@@ -16,6 +16,7 @@ Ordered by how much it would help somebody who uses Nomi for the first time.
 | Idea | Why | Done when |
 |---|---|---|
 | Try the microphone with real people | All speech tests used computer voices | Ten people with different accents have asked ten questions each, and the results are in [Evaluation](../evaluation.md) |
+| Speech models in a process of their own | A crash in one of them still ends the whole server for a few seconds | The page stays connected when a speech model is ended on purpose |
 | Watch five people make a desk | Only its makers have used the editor | Each of them hears a correct answer from their own desk within ten minutes |
 | Test questions inside the desk editor | A mistake in a guide shows only when a customer asks | The editor runs saved questions after each change and marks what broke |
 | A desk with many guides | Search was tuned with about 15 passages | The right passage comes first in a new test set with 200 |
