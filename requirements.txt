@@ -1,6 +1,0 @@
-# Optional local "Hey Jarvis" microphone listener only. See docs/wake.md.
-# Nomi's ordinary chat, Whisper and Kokoro use Node.js, installed by Setup-Nomi.cmd.
-openwakeword==0.6.0
-numpy==1.26.4
-sounddevice==0.5.2
-websockets==15.0.1
