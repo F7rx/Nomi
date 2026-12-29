@@ -14,9 +14,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm ci --prefix campus --ignore-scripts --no-audit --no-fund
       # The retrieval tests use the real 23 MB embedding model.
-      - run: node campus/models.mjs --encoder-only
-      - run: node campus/workflow/build.mjs --check
+      - run: node src/speech/packs.mjs --encoder-only
+      - run: node src/workflow/build.mjs --check
       - run: npm test
       - run: npm run check:release

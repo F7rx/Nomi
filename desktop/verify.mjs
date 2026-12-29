@@ -26,13 +26,13 @@ for(const warm of [false,true]){
   assert.equal(command('--status'),0)
   assert.equal(command('--background'),0)
   assert.equal(child.exitCode,null)
-  const ws=new WebSocket('ws://127.0.0.1:13219/wake')
+  const ws=new WebSocket('ws://127.0.0.1:13219/alive')
   await once(ws,'open')
   const closed=once(ws,'close')
   if(warm){
    await wait(async()=>{const h=await fetch(base+'/health').then(r=>r.json());return !h.warming&&h.models?.includes((await fetch(base+'/config').then(r=>r.json())).model)},205)
    console.log('Model warmed')
-   const res=await fetch(base+'/prepare-services',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+   const res=await fetch(base+'/prepare-desk',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
    assert.equal((await res.json()).ready,true)
    console.log('n8n ready')
   }

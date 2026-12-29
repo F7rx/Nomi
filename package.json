@@ -1,7 +1,7 @@
 {
   "name": "nomi",
   "version": "1.0.0",
-  "description": "A local voice assistant for a campus print desk, built on n8n, Ollama and Whisper.",
+  "description": "A voice assistant that runs on your own computer and answers from your own files.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -9,25 +9,28 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test remote/*.test.mjs campus/test/*.test.mjs",
-    "start": "node remote/rehearse.mjs --open",
-    "present": "node remote/rehearse.mjs --open --present",
-    "laptop": "node remote/rehearse.mjs --open --present --laptop --no-browser",
-    "hybrid": "node server.js --classic --hybrid",
+    "start": "node src/launcher/start.mjs --open",
+    "present": "node src/launcher/start.mjs --open --present",
+    "laptop": "node src/launcher/start.mjs --open --present --laptop --no-browser",
+    "test": "node --test test/*.test.mjs",
+    "evaluate": "node tools/evaluate.mjs",
+    "workflow": "node src/workflow/build.mjs",
     "samples": "node tools/samples.mjs",
-    "check:release": "node tools/check-release.mjs",
-    "workflow": "node campus/workflow/build.mjs",
-    "evaluate": "node tools/evaluate.mjs"
+    "check:release": "node tools/check-release.mjs"
   },
   "dependencies": {
-    "@azure/msal-browser": "^4.30.0",
+    "@echogarden/espeak-ng-emscripten": "0.3.5",
     "@fontsource-variable/inter": "^5.3.2",
     "@highlightjs/cdn-assets": "^11.13.0",
+    "@huggingface/transformers": "3.8.1",
     "dompurify": "^3.5.1",
     "fflate": "^0.8.4",
+    "kokoro-js": "1.2.1",
     "lucide": "^1.94.0",
     "marked": "^18.4.2",
+    "onnxruntime-node": "1.21.0",
     "pdfjs-dist": "^6.5.438",
+    "qrcode": "1.5.4",
     "ws": "^8.23.4"
   }
 }

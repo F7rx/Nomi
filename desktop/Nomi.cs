@@ -106,7 +106,7 @@ sealed class Nomi : Form {
         tray.MouseClick+=(sender,e)=>{ if(e.Button==MouseButtons.Left) Reveal(); };
         Status("Starting Nomi","Checking your local model.");
         var handle=Handle;
-        var info=new ProcessStartInfo("node.exe","remote\\rehearse.mjs --open --no-browser --tray");
+        var info=new ProcessStartInfo("node.exe","src\\launcher\\start.mjs --open --no-browser --tray");
         info.WorkingDirectory=root; info.CreateNoWindow=true; info.UseShellExecute=false;
         info.RedirectStandardInput=info.RedirectStandardOutput=info.RedirectStandardError=true;
         info.EnvironmentVariables["PATH"] += ";" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Programs\Ollama");

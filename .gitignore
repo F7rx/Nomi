@@ -1,33 +1,24 @@
-# Machine-only configuration and credentials
+# Your own chats, desks and keys
+/data/
 .env
 .env.*
 *.env
 !.env.example
-!*.env.example
 *.pem
 *.key
 *.pfx
-*.secrets.*
 *.log
 *.sqlite*
 *.db*
-/data/
-.runtime/
 evaluation*.json
-nomi-campus-checks.json
 # Dependencies and model downloads
 node_modules/
-models/
-weights/
-voice-engine/kokoro/
-.venv/
-__pycache__/
-*.pyc
+/models/
+/weights/
 *.onnx
-*.tflite
 *.gguf
 *.part
-# Local distribution files
+# Local builds and editor files
 *.zip
 *.exe
 *.lnk

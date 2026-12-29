@@ -9,8 +9,8 @@ if exist "Nomi.exe" if /i not "%~1"=="--console" (
 )
 echo Starting Nomi. Leave this window open while chatting.
 where.exe node.exe >nul 2>&1 || (echo Node.js was not found. & goto failed)
-if not exist "remote\rehearse.mjs" (echo The Nomi launcher is missing. & goto failed)
-node.exe remote\rehearse.mjs --open
+if not exist "src\launcher\start.mjs" (echo The Nomi launcher is missing. & goto failed)
+node.exe src\launcher\start.mjs --open
 if errorlevel 1 goto failed
 exit /b 0
 :failed
