@@ -18,6 +18,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:1.8}
 ::selection{background:color-mix(in srgb,var(--strong) 34%,transparent)}
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 kbd{font:500 12px/1 var(--font);color:var(--dim)}
+kbd{letter-spacing:0}
 .mark{background:var(--mark) center/148% no-repeat;display:block}
 .skip{position:fixed;left:12px;top:-60px;z-index:20;padding:10px 14px;border-radius:10px;background:var(--ink);color:var(--bg)}
 .skip:focus{top:12px}
@@ -47,7 +48,9 @@ div.empty svg{width:28px;height:28px;stroke-width:1.4}
 
 /* The one dialog. Its class picks a size: menu, wide, drawer, hub … */
 dialog{width:min(440px,calc(100vw - 32px));max-width:none;max-height:min(720px,calc(100dvh - 32px));padding:22px 24px 24px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:var(--dialog);color:var(--ink);box-shadow:var(--shadow-large);overflow:auto;font-size:15px}
-dialog::backdrop{background:#00000080}
+dialog::backdrop{background:#00000080;backdrop-filter:blur(5px)}
+/* The animation settings leave the page behind them visible. */
+dialog.see-through::backdrop{background:#0002!important;backdrop-filter:none}
 [data-theme=light] dialog::backdrop{background:#0000004d}
 dialog h2{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-4px -8px 10px 0;font-size:18px;line-height:1.4}
 dialog h2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -70,18 +73,12 @@ dialog.wide{width:min(860px,calc(100vw - 32px))}
 .segments [aria-pressed=true],.tabs [aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px #0003}
 .tabs{overflow-x:auto;flex:none}
 
-#notice{position:fixed;left:50%;top:62px;z-index:30;transform:translateX(-50%);max-width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:var(--radius);background:var(--ink);color:var(--base-bg);font-size:14px;box-shadow:var(--shadow-large)}
+#notice{position:fixed;left:50%;bottom:28px;z-index:30;transform:translateX(-50%);width:max-content;max-width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:var(--radius);background:var(--ink);color:var(--base-bg);font-size:14px;box-shadow:var(--shadow-large)}
 dialog[open]~#notice{z-index:40}
 
 @media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=off]) dialog[open]{animation:rise .2s cubic-bezier(.2,.8,.25,1)}
-  html:not([data-motion=off]) #notice:not([hidden]){animation:drop .22s cubic-bezier(.2,.9,.25,1.1)}
-  html:not([data-motion=off]) button{transition:background-color .12s,color .12s,box-shadow .12s}
+  html:not([data-motion=off]) button{transition:background-color .16s,border-color .2s,color .15s,box-shadow .2s,scale .14s}
 }
-@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.985)}}
-@keyframes drop{from{opacity:0;transform:translate(-50%,-10px)}}
-@keyframes spin{to{transform:rotate(1turn)}}
-[data-motion=off] *,[data-motion=off] *::before,[data-motion=off] *::after{animation:none!important;transition:none!important}
 @media(max-width:640px){
   dialog.wide,dialog.wide.settings{width:100vw;height:100dvh;max-height:none;border:0;border-radius:0}
 }

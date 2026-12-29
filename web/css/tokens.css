@@ -3,8 +3,8 @@
 @font-face{font-family:Inter;src:url(/vendor/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{
   --tone:transparent;--tone-amount:0%;--opacity:100%;--blur:16px;--dim-picture:45%;--text:16px;--thread:768px;
-  --radius:12px;--radius-large:28px;--radius-dialog:16px;--gap:1;
-  --sidebar:260px;--top:52px;--row:36px;
+  --pace:1;--radius:12px;--radius-large:24px;--radius-dialog:16px;--gap:1;
+  --sidebar:274px;--top:62px;--row:36px;
   --sans:ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,Arial,sans-serif;
   --code-font:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   --font:var(--sans);
@@ -12,15 +12,17 @@
 }
 [data-theme=dark]{
   color-scheme:dark;
-  --base-bg:#212121;--base-side:#181818;--base-card:#303030;--base-dialog:#2a2a2a;--base-code:#171717;
-  --ink:#ececec;--mid:#c4c4c4;--dim:#9b9b9b;--line:#ffffff1c;--tint:#ffffff17;--hover:#ffffff12;--focus:#ffffff66;
-  --shadow:0 4px 18px #0000004d;--shadow-large:0 16px 60px #000000a6;--mark:url(/images/white.png)
+  --base-bg:#0b0c0e;--base-side:#101114;--base-card:#191b1f;--base-dialog:#191b1f;--base-code:#101114;
+  --ink:#f6f7f9;--mid:#c4c7ce;--dim:#959aa4;--line:#ffffff1f;--tint:#ffffff17;--hover:#ffffff12;--focus:#798395;--metal:#c2cde0;
+  --shadow:0 14px 40px #0002,0 2px 7px #0001;--shadow-large:0 24px 80px #000000a6;--mark:url(/images/white.png)
 }
+/* The softer dark grey of many chat apps. */
+[data-theme=dark][data-shade=grey]{--base-bg:#212121;--base-side:#181818;--base-card:#303030;--base-dialog:#2a2a2a;--base-code:#171717;--ink:#ececec;--dim:#9b9b9b}
 [data-theme=light]{
   color-scheme:light;
-  --base-bg:#ffffff;--base-side:#f9f9f9;--base-card:#ffffff;--base-dialog:#ffffff;--base-code:#f7f7f7;
-  --ink:#0d0d0d;--mid:#424242;--dim:#6b6b6b;--line:#0000001f;--tint:#0000000f;--hover:#0000000a;--focus:#00000080;
-  --shadow:0 4px 18px #00000014;--shadow-large:0 16px 60px #00000033;--mark:url(/images/black.png)
+  --base-bg:#fcfcfd;--base-side:#f4f5f7;--base-card:#ffffff;--base-dialog:#ffffff;--base-code:#f4f5f7;
+  --ink:#191b20;--mid:#454a54;--dim:#626976;--line:#191b2021;--tint:#191b2010;--hover:#191b200b;--focus:#727d8b;--metal:#516079;
+  --shadow:0 10px 30px #1a29400a,0 2px 6px #20314906;--shadow-large:0 24px 80px #1a294030;--mark:url(/images/black.png)
 }
 html{
   --bg:color-mix(in srgb,var(--base-bg),var(--tone) var(--tone-amount));
@@ -36,7 +38,7 @@ html{
 [data-theme=light]{--on-strong:var(--on-accent,#ffffff)}
 [data-bubble=accent]{--bubble:color-mix(in srgb,var(--strong) 26%,var(--bg))}
 
-[data-font=inter]{--font:Inter,var(--sans)}
+[data-font=inter]{--font:Inter,Arial,var(--sans)}
 [data-font=serif]{--font:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
 [data-font=mono]{--font:var(--code-font)}
 [data-font=readable]{--font:Verdana,"Trebuchet MS",var(--sans)}

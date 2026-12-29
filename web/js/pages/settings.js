@@ -2,7 +2,8 @@
 import {box,button,choice,confirmStep,dialog,el,iconButton,modal,notice,render,saveFile,slider,toggle} from '../shared/dom.js'
 import {api} from '../shared/api.js'
 import {app,present,saved} from '../shared/state.js'
-import {changeLook,checkLook,currentLook,presets,resetLook,useWallpaper,wallpaper} from '../shared/appearance.js'
+import {changeLook,checkLook,currentLook,effects,motions,presets,resetLook,useWallpaper,wallpaper} from '../shared/appearance.js'
+import {rippleFrom,setLetters} from '../shared/motion.js'
 import {format} from '../chat/markdown.js'
 import {availableVoices,playbackLanguage,readAloudChoice,setReadAloud,speak,voiceFor} from '../voice/call.js'
 import {languages} from '../voice/language.js'
@@ -24,6 +25,7 @@ function appearance(page){
   el('h3','Theme',page)
   const themes=box(page,'segments')
   for(const [id,name,symbol] of [['light','Light','sun'],['dark','Dark','moon'],['system','Like my computer','monitor']])button(themes,name,()=>set({theme:id},true),symbol).setAttribute('aria-pressed',String(look.theme===id))
+  if(look.theme!=='light')choice(page,'Dark shade',[['black','Black'],['grey','Dark grey']],look.shade,v=>set({shade:v}))
   const swatches=box(page,'presets')
   for(const [id,preset] of Object.entries(presets)){
     const node=button(swatches,'',()=>set({preset:id,accent:preset.accent,tone:preset.tone,amount:preset.amount,...(look.background==='image'?{}:{background:preset.background})},true))
@@ -82,8 +84,6 @@ function appearance(page){
   slider(page,'Chat width',{min:600,max:1200,step:24,value:look.width,show:v=>v+' px'},v=>set({width:v}))
   choice(page,'Spacing',[['compact','Compact'],['comfortable','Comfortable'],['spacious','Spacious']],look.density,v=>set({density:v}))
   choice(page,'Corners',[['square','Square'],['soft','Slightly round'],['round','Round']],look.corners,v=>set({corners:v}))
-  toggle(page,'Animations',look.motion==='on',on=>set({motion:on?'on':'off'}))
-  toggle(page,'Moving logo in the sidebar',look.banner==='on',on=>set({banner:on?'on':'off'}))
 
   const foot=box(page,'actions left')
   button(foot,'Share this look',()=>saveFile('nomi-look.json',JSON.stringify(currentLook(),null,2),'application/json'),'download')
@@ -100,6 +100,35 @@ function appearance(page){
   render(page)
 }
 
+function motion(page){
+  const draw=()=>{const at=page.scrollTop;page.replaceChildren();motion(page);page.scrollTop=at}
+  const look=currentLook(),moving=look.motion==='on'
+  // Look behind the window too: the page keeps moving while this one is open.
+  const demo=box(page,'motion-demo'),title=el('strong','This is how it moves',demo),stage=box(demo,'motion-stage')
+  const card=button(stage,'Lean on me',()=>rippleFrom(card),'mouse-pointer-2')
+  card.className='idea'
+  box(stage,'beam always motion-box','div','A light runs around this box')
+  if(moving&&look.letters==='on')setLetters(title)
+
+  const start=box(page,'segments'),same=({name,...values})=>Object.entries(values).every(([key,value])=>look[key]===value)
+  for(const preset of Object.values(motions)){
+    const {name,...values}=preset
+    button(start,name,()=>{changeLook(values);draw()}).setAttribute('aria-pressed',String(same(preset)))
+  }
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)el('p','Windows is set to show fewer animations, so Nomi stands still. You can change that in the Windows settings under Accessibility, Visual effects.',page)
+  if(!moving)return render(page)
+  slider(page,'Speed',{min:40,max:200,step:10,value:look.speed,show:v=>v===100?'Normal':(v/100).toFixed(1)+'×'},v=>changeLook({speed:v}))
+
+  el('h3','The dots',page)
+  slider(page,'Strength',{min:20,max:220,step:10,value:look.dotStrength,show:v=>v+'%'},v=>changeLook({dotStrength:v}))
+  slider(page,'Size',{min:50,max:180,step:10,value:look.dotSize,show:v=>v+'%'},v=>changeLook({dotSize:v}))
+  slider(page,'Distance',{min:14,max:36,value:look.dotGap,show:v=>v+' px'},v=>changeLook({dotGap:v}))
+  choice(page,'Colour',[['neutral','Neutral'],['accent','Accent colour']],look.dotInk,v=>changeLook({dotInk:v}))
+
+  el('h3','Choose what moves',page)
+  for(const [key,name,note] of effects)toggle(page,name,look[key]==='on',on=>{changeLook({[key]:on?'on':'off'});draw()},note)
+  render(page)
+}
 function voice(page){
   el('h3','Wake word',page)
   const words=box(page,'cards')
@@ -191,7 +220,7 @@ function keys(page){
     for(const part of parts)el('kbd',part,combination)
   }
 }
-const sections=[['look','Appearance','palette'],['voice','Voice','audio-lines'],['you','Personalization','user-round'],['data','Data','database'],['keys','Shortcuts','keyboard'],['system','System','activity']]
+const sections=[['look','Appearance','palette'],['motion','Animations','waves'],['voice','Voice','audio-lines'],['you','Personalization','user-round'],['data','Data','database'],['keys','Shortcuts','keyboard'],['system','System','activity']]
 let actions={}
 export const settingsActions=value=>{actions=value}
 export function openSettings(id='look'){
@@ -201,7 +230,9 @@ export function openSettings(id='look'){
     for(const node of nav.children)node.setAttribute('aria-pressed',String(node.dataset.id===next))
     page.replaceChildren()
     page.scrollTop=0
+    dialog.classList.toggle('see-through',next==='motion')
     if(next==='look')appearance(page)
+    else if(next==='motion')motion(page)
     else if(next==='voice')voice(page)
     else if(next==='you')present?el('p','Memories are not used in a presentation tab.',page):memorySection(page)
     else if(next==='data')data(page,actions)

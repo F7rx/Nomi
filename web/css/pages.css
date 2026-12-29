@@ -15,6 +15,11 @@ dialog.settings[open]{display:grid;grid-template:auto minmax(0,1fr)/196px minmax
 .settings-page>h3:first-child{margin-top:8px}
 .look-preview{position:sticky;top:-12px;z-index:2;display:grid;gap:12px;max-height:250px;overflow:hidden;margin:0 -8px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:var(--bg);font-size:calc(var(--text)*.86);box-shadow:0 10px 24px -14px #0008}
 .look-preview .bubble{justify-self:end}
+.motion-demo{position:sticky;top:-12px;z-index:2;display:grid;gap:14px;margin:0 -8px 16px;padding:18px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:var(--bg);box-shadow:0 10px 24px -14px #0008}
+.motion-demo>strong{font-size:22px;font-weight:530;letter-spacing:-.04em}
+.motion-stage{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:stretch}
+.motion-box{position:relative;display:grid;place-items:center;padding:12px;border:1px solid var(--line);border-radius:var(--radius-large);background:var(--card);font-size:13px;color:var(--mid);text-align:center}
+.motion-demo .idea{min-height:80px}
 .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:10px}
 .presets button{flex-direction:column;gap:7px;padding:8px;font-size:12.5px;text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
 .presets button[aria-pressed=true],.cards button[aria-checked=true]{box-shadow:inset 0 0 0 2px var(--strong)}
@@ -179,10 +184,3 @@ dialog.shelf[open]{display:flex;flex-direction:column}
   dialog.shelf{width:100vw;height:100dvh;max-height:none;border:0;border-radius:0}
   .sent{flex-wrap:wrap}
 }
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=off]) dialog.drawer[open]{animation:slide-in .26s cubic-bezier(.2,.8,.25,1)}
-  html:not([data-motion=off]) .play .node[data-on] b{animation:light .3s cubic-bezier(.2,.9,.25,1.4) backwards;animation-delay:calc(var(--i)*90ms)}
-  html:not([data-motion=off]) .wait .node b{animation:breathe 1.4s ease-in-out infinite;animation-delay:calc(var(--i)*160ms)}
-}
-@keyframes slide-in{from{transform:translateX(60px);opacity:0}}
-@keyframes light{from{transform:scale(.4);opacity:0}}

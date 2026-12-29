@@ -1,6 +1,6 @@
 // The moving picture that stands for Nomi while a conversation is spoken.
 import {$,dialog} from '../shared/dom.js'
-import {isLight,onLook,still} from '../shared/appearance.js'
+import {effectOn,isLight,onLook,pace,still} from '../shared/appearance.js'
 import {app} from '../shared/state.js'
 import {drawPlayback,followLevel} from './waveform.js'
 
@@ -8,12 +8,14 @@ import {drawPlayback,followLevel} from './waveform.js'
 export function welcomeWave(canvas){
   const ctx=canvas.getContext('2d')
   if(!ctx)return
-  let visible=false,animation,last=0,pulse=0,pointer=0,drift=0
+  let visible=false,animation,last=0,time=0,pulse=0,pointer=0,drift=0
+  const quiet=()=>!effectOn('ribbons')
   function draw(now){
-    if(!still()){
+    if(!quiet()){
       animation=requestAnimationFrame(draw)
       if(now-last<40)return
     }
+    time+=Math.min(100,now-last)*pace()/1850
     last=now
     const width=canvas.clientWidth,height=canvas.clientHeight
     if(!width||!height)return
@@ -24,10 +26,10 @@ export function welcomeWave(canvas){
     }
     ctx.setTransform(d,0,0,d,0,0)
     ctx.clearRect(0,0,width,height)
-    const t=still()?0:now/1850
+    const t=time
     pulse*=.89
     drift+=(pointer-drift)*.07
-    const amplitude=height*(.37+(still()?0:pulse*.09))
+    const amplitude=height*(.37+(quiet()?0:pulse*.09))
     const light=isLight()
     const bands=38
     // A soft fold passes along a mesh of strands. The centre stays clear for the mark.
@@ -57,11 +59,11 @@ export function welcomeWave(canvas){
   }
   function sync(){
     cancelAnimationFrame(animation)
-    if(visible&&!document.hidden&&!dialog.open)draw(performance.now())
+    if(visible&&!document.hidden&&(!dialog.open||dialog.classList.contains('see-through')))draw(performance.now())
   }
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(canvas)
   new ResizeObserver(sync).observe(canvas)
-  new MutationObserver(sync).observe(dialog,{attributes:true,attributeFilter:['open']})
+  new MutationObserver(sync).observe(dialog,{attributes:true,attributeFilter:['open','class']})
   document.addEventListener('visibilitychange',sync)
   onLook(sync)
   $('#message').addEventListener('input',()=>{pulse=1})

@@ -40,6 +40,7 @@ function show(parent,fill){
   const card=box(parent,'desk-card'),head=box(card,'card-head')
   const title=fill(card)
   if(!title)return card.remove()
+  card.dataset.kind=title[0]
   glyph(head,title[0])
   el('span',title[1],head)
 }

@@ -1,6 +1,6 @@
-// Opens and closes the sidebar, and draws its moving banner.
+// Opens and closes the sidebar, slides the light behind the open chat and draws the moving banner.
 import {$,dialog} from './dom.js'
-import {currentLook,inkColour,onLook,still} from './appearance.js'
+import {effectOn,inkColour,onLook,pace} from './appearance.js'
 import {saved} from './state.js'
 
 const body=document.body,narrow=matchMedia('(max-width:800px)')
@@ -24,7 +24,35 @@ export function startSidebar(){
   narrow.addEventListener('change',()=>set(wanted()))
   $('#expand').onclick=()=>toggleSidebar(true)
   $('#collapse').onclick=$('#shade').onclick=()=>toggleSidebar(false)
+  followChats()
   banner()
+}
+
+// Chats arrive one after another. The light behind the open chat slides to the next one.
+function followChats(){
+  const list=$('#history'),known=new Set()
+  let place=null
+  function arrange(){
+    const rows=[...list.querySelectorAll('.chat-row')],moving=effectOn('lights')
+    $('#chatCount').textContent=rows.length
+    $('#chatCount').hidden=!rows.length
+    let n=0
+    for(const row of rows){
+      if(known.has(row.dataset.chat))continue
+      known.add(row.dataset.chat)
+      if(moving)row.animate([{opacity:0,transform:'translateX(-22px) scale(.96)'},{opacity:1,transform:'none'}],{duration:420/pace(),delay:Math.min(n++,10)*45/pace(),easing:'cubic-bezier(.2,.9,.25,1.12)',fill:'backwards'})
+    }
+    const row=list.querySelector('.chat-row.current')
+    if(!row){place=null;return}
+    if(row.querySelector('.glide'))return
+    const light=document.createElement('span'),top=row.offsetTop
+    light.className='glide'
+    row.append(light)
+    if(place!==null&&place!==top&&moving)light.animate([{transform:`translateY(${place-top}px) scaleY(.8)`},{transform:'none'}],{duration:460/pace(),easing:'cubic-bezier(.2,.9,.25,1.15)'})
+    place=top
+  }
+  new MutationObserver(arrange).observe(list,{childList:true})
+  arrange()
 }
 
 // A ribbon of dots gathers into the logo and the name, holds while a light passes over it,
@@ -66,7 +94,7 @@ function banner(){
     const w=stage.clientWidth,h=stage.clientHeight,d=stage.width/w
     brush.setTransform(1,0,0,1,0,0)
     brush.clearRect(0,0,stage.width,stage.height)
-    if(still())return brush.drawImage(art,0,0)
+    if(!effectOn('banner'))return brush.drawImage(art,0,0)
     const t=clock%round,gathered=(t-.3)/1.5,gone=(t-5.5)/1.4
     const crisp=smooth((t-1.6)/.45)*(1-smooth((t-5.4)/.35))
     brush.setTransform(d,0,0,d,0,0)
@@ -105,14 +133,14 @@ function banner(){
   const rebuild=()=>{build();show()}
   function frame(now){
     timer=0
-    if(still()||document.hidden||dialog.open||body.classList.contains('closed')||currentLook().banner==='off')return
+    if(!effectOn('banner')||document.hidden||dialog.open&&!dialog.classList.contains('see-through')||body.classList.contains('closed'))return
     timer=requestAnimationFrame(frame)
     if(now-last<32)return
-    clock+=Math.min(.1,(now-last)/1000)
+    clock+=Math.min(.1,(now-last)/1000)*pace()
     last=now
     show()
   }
-  const wake=()=>{if(still()||currentLook().banner==='off'){cancelAnimationFrame(timer);timer=0;clock=3;return show()}timer||=requestAnimationFrame(frame)}
+  const wake=()=>{if(!effectOn('banner')){cancelAnimationFrame(timer);timer=0;clock=3;return show()}timer||=requestAnimationFrame(frame)}
   mark.onload=()=>Promise.all([document.fonts.load('620 40px Inter','Nomi'),document.fonts.ready]).catch(()=>{}).then(()=>{rebuild();wake()})
   mark.src='/images/white.png'
   new ResizeObserver(rebuild).observe(stage)

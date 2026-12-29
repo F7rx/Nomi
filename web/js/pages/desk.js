@@ -10,13 +10,22 @@ import {openTrace} from './trace.js'
 import {closeOnPhone} from '../shared/sidebar.js'
 
 // ---- Mode --------------------------------------------------------------------------
+// Drawn for Nomi, on a grid of 36 × 32.
+const drawings={
+  code:'M10 8L2 16L10 24M14 9L7 16L14 23M26 8L34 16L26 24M22 9L29 16L22 23M21 4L15 28',
+  book:'M18 28C15 24 8 23 3 22V7C10 7 15 10 18 13C21 10 26 7 33 7V22Q23 23 18 28ZM18 13V28M6 4Q13 4 18 10Q23 4 30 4M7 11Q12 12 15 15M7 15Q12 16 15 19M21 15Q24 12 29 11M21 19Q24 16 29 15',
+  text:'M5 5H31M5 9H26M5 13H31M5 17H21M5 21H17M5 25H13M22 20L29 27M29 20V27H22',
+  layers:'M3 10L18 3L33 10L18 17ZM3 14L18 21L33 14M3 18L18 25L33 18M3 22L18 29L33 22',
+  steps:'M4 27H12V20H20V13H28V6H34M4 31H15V23H23V16H31V9M4 22L9 14M7 13L9 14L9 17'
+}
 const chatIdeas=[
-  ['Write code','code-xml','Write a Python function that ','that '],
-  ['Explain something','book-open','Explain in simple words: ',''],
-  ['Improve a text','pen-line','Improve this text and keep my style:\n',''],
-  ['Compare options','table','Compare these options in a table: ',''],
-  ['Plan something','list-checks','Make a step-by-step plan for ','']
+  ['Write code','code','Write a Python function that ','that '],
+  ['Explain something','book','Explain in simple words: ',''],
+  ['Improve a text','text','Improve this text and keep my style:\n',''],
+  ['Compare options','layers','Compare these options in a table: ',''],
+  ['Plan something','steps','Make a step-by-step plan for ','']
 ]
+const questionIcon=text=>/how much|cost|price|pages?\b/i.test(text)?'calculator':/\d{3}|\border\b|ready/i.test(text)?'package-check':/open|close|when/i.test(text)?'clock':'message-circle'
 export function showMode(){
   const desk=deskMode(),about=app.config.desk
   document.body.classList.toggle('desk',desk)
@@ -29,10 +38,11 @@ export function showMode(){
   const ideas=$('#ideas')
   ideas.replaceChildren()
   if(desk){
-    for(const question of about.questions)button(ideas,question,()=>{if(free())setDraft(question)})
+    for(const question of about.questions)button(ideas,question,()=>{if(free())setDraft(question)},questionIcon(question))
     if(about.samples.length&&app.config.speechModels?.length)button(ideas,'Play a recording',samples,'circle-play')
     if(about.photo?.sample&&app.config.vision)button(ideas,'Try a photo',()=>{if(free())attachSample('/samples/'+about.id+'/'+about.photo.sample,about.photo.sample,'What can you do about this?')},'image')
-  }else for(const [label,symbol,text] of chatIdeas)button(ideas,label,()=>{if(free())setDraft(text)},symbol)
+  }else for(const [label,drawing,text] of chatIdeas)button(ideas,label,()=>{if(free())setDraft(text)}).insertAdjacentHTML('afterbegin','<svg viewBox="0 0 36 32" aria-hidden="true"><path d="'+drawings[drawing]+'"/></svg>')
+  for(const node of ideas.children)node.className='idea'
   render(ideas)
 }
 function free(){

@@ -1,0 +1,170 @@
+/* Decorative motion. Every group has its own switch in Settings → Animations, and the page
+   works the same without this file. --pace stretches the durations: 1 is normal speed. */
+@property --beam{syntax:'<angle>';inherits:false;initial-value:0deg}
+main{isolation:isolate}
+#halftone{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.set-word{display:inline-block;white-space:nowrap}
+.set-word>span{display:inline-block}
+/* A new theme spreads from its button. shared/motion.js draws the circle. */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+@media print{#halftone{display:none!important}}
+
+@media screen and (prefers-reduced-motion:no-preference){
+  /* The logo on the start page: it breathes, leans to the pointer and has a ring around it. */
+  html:not([data-motion=off],[data-ribbons=off]){
+    .art{perspective:700px;cursor:pointer}
+    .art .mark{transform-style:preserve-3d;animation:mark-turn calc(6s*var(--pace)) ease-in-out infinite}
+    .art::after{
+      content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;width:clamp(104px,14vh,142px);aspect-ratio:1;border-radius:50%;pointer-events:none;padding:2px;
+      background:conic-gradient(from var(--beam),transparent 0 8%,var(--strong) 24%,transparent 26% 55%,color-mix(in srgb,var(--strong) 60%,transparent) 74%,transparent 76%);
+      mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.85;
+      animation:beam calc(7s*var(--pace)) linear infinite,ring-in calc(.9s*var(--pace)) cubic-bezier(.2,.8,.2,1) backwards
+    }
+    #voiceScene:not([hidden]){animation:wake-arrive calc(.34s*var(--pace)) cubic-bezier(.2,.85,.35,1)}
+    #voiceScene:not([hidden]) .mark{animation:voice-float calc(4s*var(--pace)) ease-in-out infinite}
+  }
+  html:not([data-motion=off],[data-letters=off]) .set-word>span{animation:type-in calc(.62s*var(--pace)) cubic-bezier(.2,.85,.25,1) backwards;animation-delay:calc((var(--n)*19ms + 80ms)*var(--pace))}
+
+  /* A light runs around the message box once on focus, and keeps going while Nomi works. */
+  html:not([data-motion=off],[data-beam=off]){
+    .beam::before{
+      content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;opacity:0;
+      background:conic-gradient(from var(--beam),transparent 0 58%,color-mix(in srgb,var(--strong) 25%,transparent) 70%,var(--strong) 84%,transparent 88%);
+      mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);transition:opacity .35s
+    }
+    body:not(.generating) .beam:focus-within::before{animation:beam calc(1.5s*var(--pace)) cubic-bezier(.4,.1,.3,1),beam-once calc(1.5s*var(--pace)) ease-out}
+    body.generating .beam::before,.beam.always::before{opacity:.95;animation:beam calc(1.7s*var(--pace)) linear infinite}
+    body[data-voice=Speaking] #composer::before{opacity:.5;animation:beam calc(5s*var(--pace)) linear infinite}
+    #action{position:relative}
+    body.generating:not([data-voice=Speaking]) #action::after{
+      content:"";position:absolute;inset:-5px;border-radius:50%;padding:2px;pointer-events:none;
+      background:conic-gradient(from var(--beam),transparent 30%,var(--strong));
+      mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:beam calc(.9s*var(--pace)) linear infinite
+    }
+    #action[data-icon=phone-off]::after{display:none}
+    #action svg,#theme svg{animation:swap calc(.22s*var(--pace)) cubic-bezier(.2,.7,.3,1.35)}
+    #action:enabled:hover{transform:scale(1.045)}
+    #action[data-icon=arrow-up]:hover svg{translate:0 -2px}
+    #action[data-icon=audio-lines]:hover path{animation:bar-beat calc(.7s*var(--pace)) ease-in-out infinite alternate;transform-origin:center;transform-box:fill-box}
+    #action[data-icon=audio-lines]:hover path:nth-child(even){animation-delay:-.35s}
+    #attachment.reading svg{animation:spin 1s linear infinite}
+    #add svg{transition:transform .22s ease}
+    #add:hover svg{transform:rotate(90deg)}
+  }
+
+  /* Cards lean toward the pointer and carry a small light. */
+  html:not([data-motion=off],[data-tilt=off]){
+    .idea{overflow:hidden;animation:rise-in calc(.32s*var(--pace)) ease-out backwards;transition:transform .28s cubic-bezier(.2,.8,.2,1),border-color .2s,background-color .2s,color .2s,box-shadow .28s}
+    .idea:nth-child(2){animation-delay:calc(50ms*var(--pace))}
+    .idea:nth-child(3){animation-delay:calc(100ms*var(--pace))}
+    .idea:nth-child(4){animation-delay:calc(150ms*var(--pace))}
+    .idea:nth-child(n+5){animation-delay:calc(200ms*var(--pace))}
+    .idea::before{
+      content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;border-radius:inherit;
+      background:radial-gradient(150px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--strong) 16%,transparent),transparent)
+    }
+    .idea:is(:hover,:focus-visible)::before{opacity:1}
+    .idea:hover{transform:perspective(620px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-4px);box-shadow:0 14px 30px #0003;border-color:var(--focus)}
+    .idea:active{transform:scale(.97);transition-duration:.08s}
+    .idea>svg{transition:transform .3s cubic-bezier(.2,.8,.2,1.4),color .2s}
+    .idea:hover>svg{color:var(--ink);transform:scale(1.12) rotate(-5deg)}
+  }
+
+  /* Messages fly up from the message box, and results arrive as cards. */
+  html:not([data-motion=off],[data-messages=off]){
+    article.user.new-turn{transform-origin:100% 100%;animation:send-up calc(.5s*var(--pace)) cubic-bezier(.2,.9,.25,1.1) both}
+    article.assistant.new-turn{animation:enter calc(.22s*var(--pace)) cubic-bezier(.2,.7,.25,1) both}
+    .waiting>.mark{animation:mark-spin calc(1.8s*var(--pace)) cubic-bezier(.6,.1,.3,1) infinite}
+    .stage{width:fit-content;color:transparent;background:linear-gradient(100deg,var(--dim) 35%,var(--ink) 50%,var(--dim) 65%) 100% 0/260% 100%;-webkit-background-clip:text;background-clip:text;animation:text-shine calc(1.35s*var(--pace)) linear infinite}
+    .new-turn .desk-card{position:relative;overflow:hidden;animation:card-in calc(.55s*var(--pace)) cubic-bezier(.2,.85,.25,1) both}
+    .new-turn .desk-card::after{
+      content:"";position:absolute;inset:0;pointer-events:none;translate:-110%;
+      background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--ink) 13%,transparent) 50%,transparent 70%);animation:card-glint calc(.95s*var(--pace)) calc(.22s*var(--pace)) ease-out
+    }
+    /* Results pop as a whole. A price never counts up through values that are wrong. */
+    .new-turn :is(.desk-card>strong,.sum b){display:block;width:fit-content;transform-origin:left;animation:result-pop calc(.5s*var(--pace)) calc(.16s*var(--pace)) cubic-bezier(.2,.9,.3,1.3) backwards}
+    .new-turn .desk-card[data-kind=ticket] .card-head span{animation:stamp calc(.5s*var(--pace)) calc(.34s*var(--pace)) cubic-bezier(.2,.9,.3,1) backwards}
+    .new-turn .qr{animation:scan-in calc(.7s*var(--pace)) calc(.12s*var(--pace)) cubic-bezier(.3,.6,.3,1) backwards}
+    .new-turn .source{animation:enter calc(.4s*var(--pace)) calc(.2s*var(--pace)) ease-out both}
+    .new-turn .sent-photo{animation:develop calc(1s*var(--pace)) ease-out backwards}
+    article.sent{animation:shelve calc(.34s*var(--pace)) cubic-bezier(.2,.9,.25,1) backwards;animation-delay:calc(var(--n,0)*22ms)}
+    .play .node[data-on] b{animation:node-on calc(.5s*var(--pace)) cubic-bezier(.2,.9,.3,1.3) backwards;animation-delay:calc((var(--i)*130ms + 200ms)*var(--pace))}
+    .play .node[data-on]+.node[data-on]::before{transform-origin:left;animation:line-on calc(.2s*var(--pace)) linear backwards;animation-delay:calc((var(--i)*130ms + 120ms)*var(--pace))}
+    .wait .node b{animation:flow-pulse calc(1.4s*var(--pace)) ease-in-out infinite;animation-delay:calc(var(--i)*150ms*var(--pace))}
+  }
+
+  /* Windows, their rows and short messages. */
+  html:not([data-motion=off],[data-panels=off]){
+    dialog[open]:not(.drawer){animation:panel-in calc(.34s*var(--pace)) cubic-bezier(.2,.9,.25,1.08) both}
+    dialog.drawer[open]{animation:drawer-in calc(.32s*var(--pace)) cubic-bezier(.2,.78,.2,1)}
+    dialog[open]::backdrop,#shade{animation:fade calc(.18s*var(--pace)) ease-out}
+    dialog>.row{animation:row-in calc(.32s*var(--pace)) ease-out backwards}
+    dialog>.row:nth-of-type(2){animation-delay:calc(30ms*var(--pace))}
+    dialog>.row:nth-of-type(3){animation-delay:calc(60ms*var(--pace))}
+    dialog>.row:nth-of-type(n+4){animation-delay:calc(90ms*var(--pace))}
+    #slash:not([hidden]){animation:shelve calc(.2s*var(--pace)) ease-out}
+    #notice:not([hidden]){overflow:hidden;animation:notice-in calc(.4s*var(--pace)) cubic-bezier(.2,.9,.25,1.15) both}
+    #notice::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:currentColor;opacity:.4;transform-origin:left;animation:notice-time 4.4s linear forwards}
+    button:active:not(:disabled,.idea){scale:.97}
+    .plugin-icon{transition:background .25s,color .25s,transform .3s cubic-bezier(.2,.9,.25,1.5)}
+    .plugin-card:hover .plugin-icon{transform:rotate(-7deg) scale(1.06)}
+  }
+
+  /* The sidebar: a light on its edge, a sheen on "New chat" and icons that react. */
+  html:not([data-motion=off],[data-lights=off]){
+    #sidebar::after{content:"";position:absolute;z-index:2;right:0;top:0;width:1px;height:34%;pointer-events:none;background:linear-gradient(transparent,var(--strong),transparent);animation:edge calc(6.5s*var(--pace)) cubic-bezier(.5,0,.5,1) infinite}
+    #fresh::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,color-mix(in srgb,var(--on-strong) 26%,transparent) 50%,transparent 60%);transform:translateX(-100%);animation:sheen calc(7s*var(--pace)) ease-in-out infinite}
+    .tiles button{transition:transform .28s cubic-bezier(.2,.9,.25,1.4),border-color .2s,color .2s}
+    .tiles button:hover{transform:translateY(-3px);border-color:var(--dim)}
+    .chat-row>button:first-child svg{transition:color .2s,transform .25s cubic-bezier(.2,.9,.25,1.4)}
+    .chat-row:hover>button:first-child svg{transform:scale(1.15) rotate(-6deg)}
+    /* The open chat works while Nomi does. */
+    body.generating .chat-row.current>button:first-child svg{animation:breathe calc(1s*var(--pace)) ease-in-out infinite}
+    #wake[data-state=asleep] .ear i{animation:doze calc(2.8s*var(--pace)) ease-in-out infinite}
+    #wake:is([data-state=starting],[data-state=awake]) .ear i{animation:hear calc(.8s*var(--pace)) ease-in-out infinite alternate}
+    .ear i:nth-child(2){animation-delay:.16s!important}
+    .ear i:nth-child(3){animation-delay:.32s!important}
+    #pulse:is([data-step="1"],[data-step="2"]) s:nth-of-type(1)::after,#pulse:is([data-step="2"],[data-step="3"]) s:nth-of-type(2)::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--strong),transparent);animation:travel calc(1s*var(--pace)) linear infinite}
+  }
+}
+@keyframes mark-turn{
+  0%,100%{transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(.98)}
+  50%{transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(1.045)}
+}
+@keyframes beam{to{--beam:360deg}}
+@keyframes ring-in{from{scale:.3;opacity:0}}
+@keyframes wake-arrive{from{opacity:0;transform:scale(.87)}}
+@keyframes voice-float{50%{transform:translateY(-1.5px) scale(1.04)}}
+@keyframes type-in{from{opacity:0;transform:translateY(.55em) rotateX(-70deg);filter:blur(7px)}}
+@keyframes beam-once{0%{opacity:0}18%,60%{opacity:.95}100%{opacity:0}}
+@keyframes swap{from{transform:rotate(-16deg) scale(.7);opacity:.15}}
+@keyframes bar-beat{from{transform:scaleY(.45)}to{transform:scaleY(1.15)}}
+@keyframes rise-in{from{opacity:0;transform:translateY(10px)}}
+@keyframes send-up{from{opacity:0;transform:translateY(74px) scale(.82)}}
+@keyframes enter{from{opacity:0;translate:0 5px}}
+@keyframes mark-spin{to{transform:rotate(360deg)}}
+@keyframes text-shine{to{background-position:-60% 0}}
+@keyframes card-in{from{opacity:0;transform:translateY(16px) scale(.975)}}
+@keyframes card-glint{to{translate:110%}}
+@keyframes result-pop{from{opacity:0;transform:scale(.8)}60%{opacity:1;transform:scale(1.07)}}
+@keyframes stamp{0%{opacity:0;transform:scale(2.3) rotate(-14deg)}55%{opacity:1;transform:scale(.93) rotate(-4deg)}100%{transform:none}}
+@keyframes scan-in{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+@keyframes develop{from{filter:brightness(2.4) contrast(.3) blur(7px);opacity:0}}
+@keyframes shelve{from{opacity:0;transform:translateY(10px)}}
+@keyframes node-on{from{transform:scale(.4);opacity:0}60%{box-shadow:0 0 0 9px transparent}}
+@keyframes line-on{from{transform:scaleX(0)}}
+@keyframes flow-pulse{50%{opacity:.36}}
+@keyframes panel-in{from{opacity:0;transform:translateY(18px) scale(.955)}}
+@keyframes drawer-in{from{opacity:0;transform:translateX(60px)}}
+@keyframes fade{from{opacity:0}}
+@keyframes row-in{from{opacity:0;translate:0 9px}}
+@keyframes notice-in{from{opacity:0;translate:0 26px;scale:.94}}
+@keyframes notice-time{to{transform:scaleX(0)}}
+@keyframes edge{0%{transform:translateY(-100%)}85%{opacity:1}100%{transform:translateY(194%);opacity:0}}
+@keyframes sheen{0%,72%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes breathe{0%,100%{opacity:.55;scale:.95}50%{opacity:1;scale:1}}
+@keyframes doze{0%,100%{height:4px;opacity:.45}50%{height:8px;opacity:1}}
+@keyframes hear{from{height:5px}to{height:17px}}
+@keyframes travel{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes spin{to{transform:rotate(1turn)}}
+[data-motion=off] :is(*,*::before,*::after){animation:none!important;transition:none!important}

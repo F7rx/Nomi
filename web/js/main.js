@@ -1,6 +1,9 @@
 // The entry of the page: loads the configuration, connects the buttons and opens a chat.
-import {$,dialog,notice,render} from './shared/dom.js'
+import {$,dialog,icon,notice,render} from './shared/dom.js'
 import {api,dropTabPhotos,photoSource} from './shared/api.js'
+import {changeLook,isLight,onLook} from './shared/appearance.js'
+import {spread,startMotion} from './shared/motion.js'
+import {startPulse} from './shared/pulse.js'
 import {app,cloudOnly,present,saved} from './shared/state.js'
 import {closeOnPhone,phoneSidebarOpen,startSidebar,toggleSidebar} from './shared/sidebar.js'
 import {addMenu,hasDraft,input,setDraft,update} from './chat/composer.js'
@@ -118,6 +121,18 @@ $('#model').onclick=()=>openModels()
 $('#fresh').onclick=$('#freshTop').onclick=startChat
 $('#temporary').onclick=toggleTemporary
 $('#more').onclick=()=>app.current.messages.length?chatOptions(app.current):openSettings()
+function showTheme(){
+  const node=$('#theme'),light=isLight()
+  if(node.dataset.light===String(light))return
+  node.dataset.light=light
+  node.innerHTML=icon(light?'moon':'sun')
+  node.title=light?'Use the dark theme':'Use the light theme'
+  node.setAttribute('aria-label',node.title)
+  render(node)
+}
+$('#theme').onclick=()=>spread($('#theme'),()=>changeLook({theme:isLight()?'dark':'light'}))
+onLook(showTheme)
+showTheme()
 $('#search').onclick=searchPanel
 $('#library').onclick=library.open
 $('#plugins').onclick=pluginPage.open
@@ -147,6 +162,7 @@ window.addEventListener('unhandledrejection',event=>{
 
 // ---- Start -------------------------------------------------------------------------
 startSidebar()
+startPulse()
 startDesk()
 slashMenu({store:plugins,input,box:$('#slash'),render,update})
 welcomeWave($('#wave'))
@@ -155,6 +171,7 @@ openChat()
 startWakeWord()
 render()
 document.body.classList.add('ready')
+startMotion()
 await refresh()
 if(config.hub)syncModels()
 check()

@@ -9,13 +9,36 @@ export const presets={
   rose:{name:'Rose',accent:'#e5508a',tone:'#8c2951',amount:12,background:'glow'},
   sand:{name:'Sand',accent:'#a9793c',tone:'#8f6a35',amount:14,background:'plain'}
 }
-export const defaults={theme:'dark',preset:'mono',accent:'',tone:'',amount:0,background:'plain',opacity:100,blur:16,dim:45,
-  size:16,width:768,density:'comfortable',corners:'round',font:'system',code:'match',bubble:'neutral',motion:'on',banner:'on'}
-const allowed={
-  theme:['dark','light','system'],background:['plain','glow','mesh','grid','image'],density:['compact','comfortable','spacious'],corners:['square','soft','round'],
-  font:['system','inter','serif','mono','readable'],code:['match','dark','light','contrast'],bubble:['neutral','accent'],motion:['on','off'],banner:['on','off'],preset:[...Object.keys(presets),'custom']
+/** The animations that can be switched one by one: key, name and what it does. */
+export const effects=[
+  ['dots','Moving dots','The field behind the page. It follows the pointer, your voice and Nomi’s work.'],
+  ['ripples','Ripples','A wave runs through the dots when you send something or call Nomi.'],
+  ['ribbons','Logo, ribbons and ring','On the start page and during a voice chat.'],
+  ['letters','Headline','Arrives letter by letter.'],
+  ['beam','Light around the message box','When you click into it and while Nomi works.'],
+  ['tilt','Leaning cards','The ideas on the start page lean toward the pointer.'],
+  ['messages','Messages and results','They fly in, and a finished desk answer is revealed.'],
+  ['panels','Windows and notices','Menus, dialogs, short messages and the change of theme.'],
+  ['lights','Sidebar lights','The light on the edge, the sheen on New chat and the sliding selection.'],
+  ['banner','Moving logo','At the top of the sidebar.'],
+  ['pulse','Live panel','Shows in the sidebar what Nomi is doing.']
+]
+const every=value=>Object.fromEntries(effects.map(([key])=>[key,value]))
+/** Three starting points. "Calm" keeps the look and drops what jumps or follows the pointer. */
+export const motions={
+  full:{name:'Everything',motion:'on',speed:100,dotStrength:100,...every('on')},
+  calm:{name:'Calm',motion:'on',speed:60,dotStrength:60,...every('on'),ripples:'off',letters:'off',tilt:'off',lights:'off'},
+  still:{name:'Still',motion:'off'}
 }
-const range={amount:[0,40],opacity:[40,100],blur:[0,40],dim:[0,90],size:[13,22],width:[600,1200]}
+export const defaults={theme:'dark',shade:'black',preset:'mono',accent:'',tone:'',amount:0,background:'plain',opacity:100,blur:16,dim:45,
+  size:16,width:768,density:'comfortable',corners:'round',font:'inter',code:'match',bubble:'neutral',
+  motion:'on',speed:100,dotStrength:100,dotSize:100,dotGap:20,dotInk:'neutral',...every('on')}
+const allowed={
+  theme:['dark','light','system'],shade:['black','grey'],background:['plain','glow','mesh','grid','image'],density:['compact','comfortable','spacious'],corners:['square','soft','round'],
+  font:['system','inter','serif','mono','readable'],code:['match','dark','light','contrast'],bubble:['neutral','accent'],motion:['on','off'],dotInk:['neutral','accent'],
+  ...Object.fromEntries(effects.map(([key])=>[key,['on','off']])),preset:[...Object.keys(presets),'custom']
+}
+const range={amount:[0,40],opacity:[40,100],blur:[0,40],dim:[0,90],size:[13,22],width:[600,1200],speed:[40,200],dotStrength:[20,220],dotSize:[50,180],dotGap:[14,36]}
 const colour=/^#[0-9a-f]{6}$/i
 
 /** Keep only values that Nomi knows. Settings may come from a file. */
@@ -45,13 +68,16 @@ export const onLook=listener=>{listeners.add(listener)}
 export const currentLook=()=>({...look})
 export const isLight=()=>document.documentElement.dataset.theme==='light'
 export const still=()=>calm.matches||look.motion==='off'
+export const effectOn=name=>!still()&&look[name]!=='off'
+/** 1 is normal, 2 is twice as fast. */
+export const pace=()=>look.speed/100
 export const inkColour=()=>getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()||'#ececec'
 export const wallpaper=()=>{try{return localStorage.getItem(pictureKey)||''}catch{return ''}}
 
 export function applyLook(){
   const root=document.documentElement,{style,dataset}=root
   dataset.theme=look.theme==='system'?(system.matches?'light':'dark'):look.theme
-  for(const name of ['density','corners','font','code','bubble','motion','banner'])dataset[name]=look[name]
+  for(const name of ['shade','density','corners','font','code','bubble','motion',...effects.map(([key])=>key)])dataset[name]=look[name]
   const picture=look.background==='image'?wallpaper():''
   dataset.background=look.background==='image'&&!picture?'plain':look.background
   const set=(name,value)=>value===''?style.removeProperty(name):style.setProperty(name,value)
@@ -62,6 +88,7 @@ export function applyLook(){
   set('--opacity',look.opacity+'%')
   set('--blur',look.blur+'px')
   set('--dim-picture',look.dim+'%')
+  set('--pace',String(100/look.speed))
   set('--text',look.size+'px')
   set('--thread',look.width+'px')
   set('--picture',picture&&'url('+picture+')')

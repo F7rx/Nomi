@@ -151,7 +151,7 @@ export async function send({auto=false,heard,confirmed=false}={}){
   article.classList.add('pending')
   out.className='waiting'
   out.setAttribute('aria-label','Waiting for the answer')
-  out.innerHTML='<span></span>'
+  out.innerHTML='<span class="mark"></span>'
   jumpToEnd()
 
   // Show the text as it grows, at most every 70 ms.

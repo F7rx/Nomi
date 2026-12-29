@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/css/voice.css">
 <link rel="stylesheet" href="/css/pages.css">
 <link rel="stylesheet" href="/css/models.css">
+<link rel="stylesheet" href="/css/motion.css">
 <script type="module" blocking="render" src="/js/shared/start-look.js"></script>
 <script defer src="/vendor/lucide.js"></script>
 <script type="module" src="/js/main.js"></script>
@@ -27,15 +28,23 @@
     <button id="collapse" class="icon-button" type="button" title="Close the sidebar (Ctrl B)" aria-label="Close the sidebar"><i data-lucide="panel-left"></i></button>
   </header>
   <nav class="side-links" aria-label="Pages">
-    <button id="fresh" type="button"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
+    <button id="fresh" class="primary" type="button"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
     <button id="search" type="button"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
-    <button id="library" type="button"><i data-lucide="library"></i>Library</button>
-    <button id="plugins" type="button"><i data-lucide="blocks"></i>Plugins</button>
-    <button id="desks" type="button"><i data-lucide="store"></i>Desks</button>
+    <div class="tiles">
+      <button id="library" type="button"><i data-lucide="library"></i>Library</button>
+      <button id="plugins" type="button"><i data-lucide="blocks"></i>Plugins</button>
+      <button id="desks" type="button"><i data-lucide="store"></i>Desks</button>
+    </div>
   </nav>
+  <div id="recents">History<b id="chatCount" hidden></b></div>
   <nav id="history" aria-label="Chats"></nav>
   <footer>
-    <button id="wake" type="button" aria-pressed="false" hidden><span class="orb" aria-hidden="true"></span><span><strong></strong><small role="status"></small></span></button>
+    <button id="wake" type="button" aria-pressed="false" hidden><span class="ear" aria-hidden="true"><i></i><i></i><i></i></span><span><strong></strong><small role="status"></small></span></button>
+    <div id="pulse" aria-hidden="true">
+      <canvas></canvas>
+      <div class="route"><i data-lucide="mic"></i><s></s><i data-lucide="brain"></i><s></s><i data-lucide="volume-2"></i></div>
+      <strong></strong>
+    </div>
     <button id="settings" type="button"><i data-lucide="settings"></i>Settings</button>
   </footer>
 </aside>
@@ -45,7 +54,7 @@
     <div>
       <button id="expand" class="icon-button" type="button" title="Open the sidebar (Ctrl B)" aria-label="Open the sidebar" aria-controls="sidebar"><i data-lucide="panel-left"></i></button>
       <button id="freshTop" class="icon-button" type="button" title="New chat (Ctrl I)" aria-label="New chat"><i data-lucide="square-pen"></i></button>
-      <button id="model" type="button"><span>Nomi</span><i data-lucide="chevron-down"></i></button>
+      <button id="model" type="button"><i class="led" aria-hidden="true"></i><span>Nomi</span><i data-lucide="chevron-down"></i></button>
       <small id="status" role="status"></small>
     </div>
     <div id="modes" role="group" aria-label="What Nomi does" hidden>
@@ -55,6 +64,7 @@
     <div>
       <button id="trace" class="icon-button" type="button" title="How it was answered" aria-label="How it was answered" hidden><i data-lucide="route"></i></button>
       <button id="temporary" class="icon-button" type="button" aria-label="Temporary chat"><i data-lucide="message-circle-dashed"></i></button>
+      <button id="theme" class="icon-button" type="button"></button>
       <button id="more" class="icon-button" type="button" title="Options" aria-label="Options"><i data-lucide="ellipsis"></i></button>
     </div>
   </header>
@@ -71,7 +81,7 @@
     <div id="setupCard" hidden></div>
     <p id="caption" aria-live="off" hidden></p>
     <div id="steps" class="chips" role="group" aria-label="Suggestions for your text" hidden></div>
-    <div id="composer">
+    <div id="composer" class="beam">
       <div id="slash" role="listbox" aria-label="Plugins" hidden></div>
       <div id="attachment" hidden></div>
       <div id="review" hidden></div>
@@ -84,7 +94,7 @@
         <button id="action" type="button" aria-label="Start a voice chat"></button>
       </div>
     </div>
-    <div id="ideas" class="chips" role="group" aria-label="Ideas"></div>
+    <div id="ideas" role="group" aria-label="Ideas"></div>
     <small id="metrics"></small>
   </div>
   <input id="file" type="file" hidden>

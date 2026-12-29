@@ -1,5 +1,4 @@
-/* Sidebar, top bar and background. Sizes follow what people know from ChatGPT:
-   260 px sidebar, 52 px bar, 36 px rows with 14 px text, 768 px conversation. */
+/* Sidebar, top bar and background. The look comes from the first version of Nomi. */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
 [data-background=glow] body::before{background:radial-gradient(60vw 50vh at 78% -8%,color-mix(in srgb,var(--strong) 26%,transparent),transparent 70%),radial-gradient(50vw 46vh at 8% 108%,color-mix(in srgb,var(--strong) 17%,transparent),transparent 70%)}
 [data-background=mesh] body::before{background:radial-gradient(45vw 60vh at 15% 20%,color-mix(in srgb,var(--strong) 30%,transparent),transparent 65%),radial-gradient(50vw 55vh at 88% 25%,color-mix(in oklch,var(--strong) 26%,transparent),transparent 65%),radial-gradient(60vw 60vh at 60% 105%,color-mix(in srgb,var(--tone) 60%,transparent),transparent 70%)}
@@ -8,43 +7,82 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
 
 #sidebar{position:relative;z-index:3;display:flex;flex-direction:column;flex:none;width:var(--sidebar);background:var(--side);border-right:1px solid var(--line)}
 html:not([style*="--opacity: 100%"]) #sidebar{backdrop-filter:blur(var(--blur))}
-#sidebar header{position:relative;flex:none;height:76px}
+#sidebar header{position:relative;flex:none;height:100px}
 #banner{position:absolute;inset:0;display:flex;align-items:center;gap:9px;padding-left:18px;font:620 21px/1 Inter,var(--sans);letter-spacing:-.04em}
 #banner .mark{width:30px;height:30px}
 #banner canvas{position:absolute;inset:0;width:100%;height:100%;mask-image:linear-gradient(90deg,transparent,#000 14% 86%,transparent)}
 #banner[data-live] span{opacity:0}
 #collapse{position:absolute;right:8px;top:8px}
-.side-links{display:grid;padding:0 8px 6px}
-.side-links button,#settings,.chat-row>button:first-child{width:100%;gap:10px;padding:6px 10px;font-weight:400}
-.side-links kbd{margin-left:auto;opacity:0}
-.side-links button:is(:hover,:focus-visible) kbd{opacity:1}
-#history{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 8px 20px;mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
-#history h3{margin:14px 10px 6px;font-size:12px;font-weight:500;color:var(--dim)}
-#history>p{padding:14px 10px;font-size:13.5px;color:var(--dim)}
-.chat-row{position:relative;display:flex;border-radius:var(--radius)}
+.side-links{display:grid;gap:4px;padding:0 16px}
+.side-links>button,#settings{width:100%;gap:12px;min-height:40px;padding:8px 12px;font-size:13.5px;font-weight:500;color:var(--mid)}
+#fresh{position:relative;overflow:hidden;min-height:42px;color:var(--on-strong);font-weight:550}
+#sidebar svg.lucide{width:17px;height:17px}
+#sidebar kbd{margin-left:auto;padding:2px 6px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:5px;font-size:10px;color:inherit;opacity:.72}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:4px}
+.tiles button{flex-direction:column;justify-content:center;gap:6px;padding:10px 2px 8px;border:1px solid var(--line);font-size:12px;font-weight:500;color:var(--mid);background:color-mix(in srgb,var(--card) 55%,transparent)}
+.tiles button:hover,.side-links>button:not(#fresh):hover,#settings:hover{color:var(--ink)}
+#recents{flex:none;display:flex;align-items:center;gap:8px;margin:16px 28px 2px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+#chatCount{padding:4px 7px;border-radius:99px;background:var(--tint);color:var(--ink);font:600 10px/1 var(--font);letter-spacing:0;font-variant-numeric:tabular-nums}
+#history{flex:1;min-height:112px;overflow-y:auto;overflow-x:hidden;padding:0 16px 20px;scrollbar-width:none;mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
+#history h3{margin:12px 12px 5px;font-size:11.5px;font-weight:500;color:var(--dim)}
+#history>p{margin-top:8px;padding:14px;border:1px dashed var(--line);border-radius:var(--radius);font-size:13px;color:var(--dim)}
+.chat-row{position:relative;isolation:isolate;display:flex;margin-bottom:2px;border-radius:var(--radius)}
 .chat-row:hover{background:var(--hover)}
-.chat-row.current{background:var(--tint)}
-.chat-row>button:first-child{min-width:0;background:none}
+.chat-row.current{color:var(--ink)}
+.chat-row>button:first-child{width:100%;min-width:0;min-height:40px;gap:10px;padding:8px 10px;font-size:13px;font-weight:450;color:var(--mid);background:none}
+.chat-row:is(.current,:hover)>button:first-child{color:var(--ink)}
+.chat-row.current>button:first-child{font-weight:560}
 .chat-row>button:first-child>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}
-.chat-row svg{width:16px;height:16px;color:var(--dim)}
+#sidebar .chat-row svg.lucide{width:16px;height:16px;color:var(--dim)}
+#sidebar .chat-row.current>button:first-child svg.lucide{color:var(--ink)}
 .chat-row small{display:block;font-size:12.5px}
-.chat-row .icon-button{position:absolute;right:2px;top:2px;width:30px;height:calc(var(--row) - 4px);opacity:0;background:none}
+.chat-row .icon-button{position:absolute;right:3px;top:5px;width:30px;height:30px;opacity:0;background:none}
 .chat-row:is(:hover,.current,:focus-within) .icon-button{opacity:1}
 .chat-row:is(:hover,.current,:focus-within)>button:first-child{padding-right:36px}
+/* The light behind the open chat. sidebar.js slides it from the chat before. */
+.glide{position:absolute;inset:0;z-index:-1;border:1px solid var(--line);border-radius:var(--radius);background:var(--tint)}
+.glide::before{content:"";position:absolute;left:-1px;top:24%;height:52%;width:3px;border-radius:3px;background:var(--strong)}
 .draft-tag{font:500 11px/1 var(--font);color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:3px 6px}
-#sidebar footer{flex:none;display:grid;gap:2px;padding:8px;border-top:1px solid var(--line)}
-#wake{width:100%;gap:12px;padding:8px 10px;min-height:50px}
-#wake strong{display:block;font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis}
-#wake small{display:block;font-size:12px}
+#sidebar footer{flex:none;display:grid;gap:8px;padding:8px 16px 12px}
+
+#wake{width:100%;gap:12px;min-height:56px;padding:10px 12px;border:1px solid var(--line);border-radius:calc(var(--radius) + 2px);background:color-mix(in srgb,var(--card) 55%,transparent)}
+#wake strong{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis}
+#wake small{display:block;font-size:11.5px}
+#wake[data-state=awake]{box-shadow:0 0 0 1px var(--strong),0 0 22px color-mix(in srgb,var(--strong) 18%,transparent)}
+.ear{flex:none;display:flex;align-items:center;justify-content:center;gap:3px;width:32px;height:32px;border-radius:50%;background:var(--tint)}
+.ear i{width:3px;height:4px;border-radius:3px;background:var(--dim)}
+[data-state=asleep] .ear i{background:var(--strong)}
+[data-state=awake] .ear{background:var(--strong)}
+[data-state=awake] .ear i{height:14px;background:var(--on-strong)}
+
+#pulse{position:relative;height:138px;border:1px solid var(--line);border-radius:calc(var(--radius) + 4px);overflow:hidden;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+#pulse canvas{position:absolute;inset:0;width:100%;height:100%}
+#pulse .route{position:absolute;inset:12px 14px auto;display:flex;align-items:center;gap:8px;color:var(--dim)}
+#sidebar #pulse .route svg.lucide{width:16px;height:16px;transition:color .25s,transform .35s cubic-bezier(.2,.9,.25,1.5)}
+#pulse s{position:relative;flex:1;height:1px;background:var(--line);overflow:hidden}
+#pulse[data-step="1"] svg:nth-of-type(1),#pulse[data-step="2"] svg:nth-of-type(2),#pulse[data-step="3"] svg:nth-of-type(3){color:var(--strong);transform:scale(1.22)}
+#pulse strong{position:absolute;left:9px;bottom:9px;max-width:calc(100% - 18px);padding:4px 9px;border-radius:9px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(3px);font-size:12.5px}
+/* On a low window the chats keep their place and the extras shrink. */
+@media(max-height:920px){
+  #sidebar header{height:72px}
+  #pulse{height:104px}
+  .tiles button{flex-direction:row;gap:6px;min-height:34px;padding:5px 2px}
+  #sidebar .tiles svg.lucide{width:15px;height:15px}
+}
+@media(max-height:660px){#pulse{display:none}}
 .closed #sidebar{display:none}
 
-main{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;height:100dvh}
-#top{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;height:var(--top);padding:0 10px}
+main{position:relative;flex:1;min-width:0;overflow-x:clip;display:flex;flex-direction:column;height:100dvh}
+#top{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;height:var(--top);padding:0 18px}
 #top>div:not(#modes){display:flex;align-items:center;gap:2px;min-width:0}
 #top>div:last-child{justify-content:flex-end}
 #expand,#freshTop{display:none}
 .closed :is(#expand,#freshTop){display:inline-flex}
-#model{position:relative;gap:4px;max-width:260px;font-size:16px;overflow:hidden}
+#model{position:relative;gap:9px;max-width:280px;font-size:15px;font-weight:585;letter-spacing:-.02em;overflow:hidden}
+.led{flex:none;width:7px;height:7px;margin:4px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 4px var(--tint)}
+[data-state=online] .led{background:#5fc494;box-shadow:0 0 0 4px #5fc4941f}
+[data-state=warming] .led{background:#e2b772}
+[data-state=offline] .led{background:var(--bad)}
 #model span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #model svg{width:16px;height:16px;color:var(--dim)}
 #model[data-state=offline] span{color:var(--bad)}
@@ -70,13 +108,8 @@ main{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;hei
   #model{max-width:132px;font-size:15px}
   #more,#freshTop{display:none!important}
 }
-@media(max-width:480px){#model span{display:none}#model::before{content:"";width:22px;height:22px;background:var(--mark) center/148% no-repeat}}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=off]) body.ready #sidebar{animation:slide .22s cubic-bezier(.2,.8,.25,1)}
-  html:not([data-motion=off]) body.ready .new-turn{animation:turn .28s cubic-bezier(.2,.8,.25,1)}
-}
-@keyframes slide{from{transform:translateX(-22px);opacity:0}}
-@keyframes turn{from{transform:translateY(10px);opacity:0}}
+@media(max-width:400px){#theme{display:none}}
+@media(max-width:480px){#model span,.led{display:none}#model::before{content:"";width:22px;height:22px;background:var(--mark) center/148% no-repeat}}
 @media print{
   body{display:block;overflow:visible;background:#fff}
   #sidebar,#top,#dock,#notice,.message-actions,.how,dialog,#offline,body::before{display:none!important}
