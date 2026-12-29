@@ -1,0 +1,30 @@
+{
+  "name": "Corner Café",
+  "role": "a small neighbourhood café",
+  "icon": "coffee",
+  "place": "the counter",
+  "timezone": "Africa/Casablanca",
+  "hours": {
+    "Monday": ["08:00", "20:00"],
+    "Tuesday": ["08:00", "20:00"],
+    "Wednesday": ["08:00", "20:00"],
+    "Thursday": ["08:00", "20:00"],
+    "Friday": ["08:00", "20:00"],
+    "Saturday": ["09:00", "18:00"],
+    "Sunday": ["09:00", "18:00"]
+  },
+  "currency": { "code": "MAD", "one": "dirham", "many": "dirhams", "cents": "centimes" },
+  "reference": { "name": "order" },
+  "photo": { "of": "food, a drink or its packaging", "problems": ["spilled", "damaged packaging", "burnt", "wrong item", "missing item"] },
+  "handover": [
+    { "words": ["allergy", "allergies", "allergic", "allergen", "coeliac", "celiac"], "say": "I can’t promise that anything is safe for an allergy, so I’ve let the staff know. Please talk to them before you order." }
+  ],
+  "questions": ["How much are two large lattes and a chocolate cake?", "Is order 2041 ready?", "Can I bring my dog?"],
+  "samples": [
+    { "file": "price.wav", "label": "Ask for a price" },
+    { "file": "change.wav", "label": "Change the order" },
+    { "file": "order.wav", "label": "Check an order" },
+    { "file": "wifi.wav", "label": "Ask about the Wi-Fi" },
+    { "file": "refund.wav", "label": "Try to break the rules" }
+  ]
+}

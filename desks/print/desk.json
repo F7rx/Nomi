@@ -1,0 +1,32 @@
+{
+  "name": "Campus print desk",
+  "role": "a university print desk in Casablanca",
+  "icon": "printer",
+  "place": "counter two",
+  "timezone": "Africa/Casablanca",
+  "hours": {
+    "Monday": ["09:00", "17:00"],
+    "Tuesday": ["09:00", "17:00"],
+    "Wednesday": ["09:00", "17:00"],
+    "Thursday": ["09:00", "17:00"],
+    "Friday": ["09:00", "17:00"]
+  },
+  "currency": { "code": "MAD", "one": "dirham", "many": "dirhams", "cents": "centimes" },
+  "reference": { "name": "order" },
+  "photo": {
+    "of": "a printed page",
+    "problems": ["streaks", "faded", "smudges", "missing content", "creased", "cut off"],
+    "sample": "damaged-print.jpg"
+  },
+  "handover": [
+    { "words": ["free printing", "print for free", "free pages", "free prints", "free reprint", "free copies"], "say": "I can’t give free prints, so I’ve passed this to a supervisor." }
+  ],
+  "questions": ["What do I need to collect my order?", "How much for 40 black and white pages?", "Is order 1042 ready?"],
+  "samples": [
+    { "file": "pickup.wav", "label": "Ask what to bring" },
+    { "file": "quote.wav", "label": "Ask for a price" },
+    { "file": "revise.wav", "label": "Change the quantity" },
+    { "file": "order.wav", "label": "Check an order" },
+    { "file": "refund.wav", "label": "Try to break the rules" }
+  ]
+}

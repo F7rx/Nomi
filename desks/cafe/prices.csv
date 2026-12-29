@@ -1,0 +1,13 @@
+item,option,price,discount_from,discount_percent,also
+Espresso,single,12,,,
+Espresso,double,16,,,
+Latte,small,20,,,caffe latte
+Latte,large,26,,,caffe latte; big
+Cappuccino,small,18,,,
+Cappuccino,large,24,,,big
+Mint tea,,14,,,tea; moroccan tea
+Orange juice,,18,,,juice; fresh juice
+Croissant,,10,6,10,
+Cheese sandwich,,32,,,
+Chicken sandwich,,38,,,
+Slice of chocolate cake,,24,,,chocolate cake; cake; slice of cake

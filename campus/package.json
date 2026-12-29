@@ -1,1 +1,0 @@
-{"name":"nomi-campus","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test test/*.test.mjs","models":"node models.mjs"},"dependencies":{"@echogarden/espeak-ng-emscripten":"0.3.5","@huggingface/transformers":"3.8.1","kokoro-js":"1.2.1","onnxruntime-node":"1.21.0","qrcode":"1.5.4"}}
