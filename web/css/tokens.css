@@ -1,0 +1,53 @@
+/* Every colour and size in one place. appearance.js changes the variables and the data
+   attributes on <html>. The default theme is black and white. */
+@font-face{font-family:Inter;src:url(/vendor/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  --tone:transparent;--tone-amount:0%;--opacity:100%;--blur:16px;--dim-picture:45%;--text:16px;--thread:768px;
+  --radius:12px;--radius-large:28px;--radius-dialog:16px;--gap:1;
+  --sidebar:260px;--top:52px;--row:36px;
+  --sans:ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,Arial,sans-serif;
+  --code-font:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --font:var(--sans);
+  --good:#3fa66b;--bad:#e5484d
+}
+[data-theme=dark]{
+  color-scheme:dark;
+  --base-bg:#212121;--base-side:#181818;--base-card:#303030;--base-dialog:#2a2a2a;--base-code:#171717;
+  --ink:#ececec;--mid:#c4c4c4;--dim:#9b9b9b;--line:#ffffff1c;--tint:#ffffff17;--hover:#ffffff12;--focus:#ffffff66;
+  --shadow:0 4px 18px #0000004d;--shadow-large:0 16px 60px #000000a6;--mark:url(/images/white.png)
+}
+[data-theme=light]{
+  color-scheme:light;
+  --base-bg:#ffffff;--base-side:#f9f9f9;--base-card:#ffffff;--base-dialog:#ffffff;--base-code:#f7f7f7;
+  --ink:#0d0d0d;--mid:#424242;--dim:#6b6b6b;--line:#0000001f;--tint:#0000000f;--hover:#0000000a;--focus:#00000080;
+  --shadow:0 4px 18px #00000014;--shadow-large:0 16px 60px #00000033;--mark:url(/images/black.png)
+}
+html{
+  --bg:color-mix(in srgb,var(--base-bg),var(--tone) var(--tone-amount));
+  --side-solid:color-mix(in srgb,var(--base-side),var(--tone) var(--tone-amount));
+  --card-solid:color-mix(in srgb,var(--base-card),var(--tone) var(--tone-amount));
+  --dialog:color-mix(in srgb,var(--base-dialog),var(--tone) var(--tone-amount));
+  --code-bg:color-mix(in srgb,var(--base-code),var(--tone) var(--tone-amount));
+  --side:color-mix(in srgb,var(--side-solid) var(--opacity),transparent);
+  --card:color-mix(in srgb,var(--card-solid) var(--opacity),transparent);
+  --bubble:color-mix(in srgb,var(--ink) 9%,var(--bg));
+  --strong:var(--accent,var(--ink));--on-strong:var(--on-accent,var(--base-bg))
+}
+[data-theme=light]{--on-strong:var(--on-accent,#ffffff)}
+[data-bubble=accent]{--bubble:color-mix(in srgb,var(--strong) 26%,var(--bg))}
+
+[data-font=inter]{--font:Inter,var(--sans)}
+[data-font=serif]{--font:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+[data-font=mono]{--font:var(--code-font)}
+[data-font=readable]{--font:Verdana,"Trebuchet MS",var(--sans)}
+[data-corners=square]{--radius:3px;--radius-large:5px;--radius-dialog:4px}
+[data-corners=soft]{--radius:8px;--radius-large:14px;--radius-dialog:10px}
+[data-density=compact]{--gap:.68;--row:32px}
+[data-density=spacious]{--gap:1.4;--row:40px}
+
+/* Code colours: calm by default, with their own light and dark sets. */
+:root{--c-key:#c792ea;--c-text:#9ccc9c;--c-number:#e5a76f;--c-name:#82aaff;--c-note:#8a8f98;--c-type:#6fc7c0;--c-ink:#e6e6e6}
+[data-theme=light][data-code=match],[data-code=light]{--c-key:#8b2fb8;--c-text:#1f7a3d;--c-number:#a8500b;--c-name:#1f5fc4;--c-note:#6b7078;--c-type:#0d7377;--c-ink:#1a1a1a}
+[data-code=dark]{--code-bg:#151515}
+[data-code=light]{--code-bg:#fafafa}
+[data-code=contrast]{--code-bg:#000;--c-key:#ff9df5;--c-text:#8dff9c;--c-number:#ffd166;--c-name:#7cc7ff;--c-note:#c9c9c9;--c-type:#7ff5ea;--c-ink:#fff}

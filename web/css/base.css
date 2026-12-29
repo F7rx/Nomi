@@ -1,0 +1,87 @@
+/* Elements, buttons, form fields and small shared parts. */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font:400 var(--text)/1.5 var(--font);color:var(--ink);background:var(--bg);display:flex;overflow:hidden;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3,h4,strong{font-weight:600}
+small{font-size:.8125em;color:var(--dim)}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;gap:8px;min-height:var(--row);padding:6px 12px;border:0;border-radius:var(--radius);background:none;font-size:14px;line-height:1.35;text-align:left;cursor:pointer}
+button:enabled:hover{background:var(--hover)}
+button:disabled{opacity:.45;cursor:default}
+svg.lucide{width:18px;height:18px;flex:none;stroke-width:1.8}
+.icon-button{justify-content:center;padding:0;width:var(--row);height:var(--row);min-height:0;flex:none;color:var(--mid)}
+.icon-button:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent,var(--focus));outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--strong) 34%,transparent)}
+*{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+kbd{font:500 12px/1 var(--font);color:var(--dim)}
+.mark{background:var(--mark) center/148% no-repeat;display:block}
+.skip{position:fixed;left:12px;top:-60px;z-index:20;padding:10px 14px;border-radius:10px;background:var(--ink);color:var(--bg)}
+.skip:focus{top:12px}
+
+input:not([type=checkbox],[type=range],[type=color]),select,textarea{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:var(--radius);background:color-mix(in srgb,var(--bg) 45%,transparent);font-size:14px}
+textarea{resize:vertical;line-height:1.5;min-height:80px}
+select{width:auto;max-width:240px;background:var(--dialog);cursor:pointer}
+option{background:var(--dialog);color:var(--ink)}
+input::placeholder,textarea::placeholder{color:var(--dim)}
+input[type=range]{accent-color:var(--strong);width:190px}
+input[type=checkbox]{accent-color:var(--strong);width:17px;height:17px;flex:none}
+input[type=color]{width:44px;height:30px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
+input[role=switch]{appearance:none;position:relative;width:38px;height:22px;margin:0;border-radius:99px;background:var(--focus);cursor:pointer;transition:background .18s}
+input[role=switch]::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .18s}
+input[role=switch]:checked{background:var(--strong)}
+input[role=switch]:checked::after{transform:translateX(16px);background:var(--on-strong)}
+input[role=switch]:disabled{opacity:.4}
+
+.primary,a.solid{background:var(--strong);color:var(--on-strong)}
+.primary:enabled:hover,a.solid:hover{background:color-mix(in srgb,var(--strong) 86%,var(--bg))}
+.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+.actions.left{justify-content:flex-start;margin-top:12px}
+.actions button:not(.primary,.icon-button){box-shadow:inset 0 0 0 1px var(--line)}
+.actions button{border-radius:99px;padding-inline:16px}
+div.empty{display:grid;justify-items:center;gap:10px;padding:44px 24px;text-align:center;color:var(--dim);font-size:14px}
+div.empty svg{width:28px;height:28px;stroke-width:1.4}
+
+/* The one dialog. Its class picks a size: menu, wide, drawer, hub … */
+dialog{width:min(440px,calc(100vw - 32px));max-width:none;max-height:min(720px,calc(100dvh - 32px));padding:22px 24px 24px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:var(--dialog);color:var(--ink);box-shadow:var(--shadow-large);overflow:auto;font-size:15px}
+dialog::backdrop{background:#00000080}
+[data-theme=light] dialog::backdrop{background:#0000004d}
+dialog h2{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-4px -8px 10px 0;font-size:18px;line-height:1.4}
+dialog h2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog p{color:var(--mid);font-size:14.5px;margin-bottom:12px}
+dialog h3{font-size:14px;margin:26px 0 8px}
+dialog>small{display:block;margin:8px 0}
+dialog .row{display:flex;width:100%;gap:12px;min-height:42px;padding-inline:10px;font-size:14.5px}
+dialog.menu{width:min(360px,calc(100vw - 32px));padding:16px 12px 12px}
+dialog.menu h2{margin:0 0 6px;padding-left:10px;font-size:16px}
+dialog.menu :is(p,small){padding-inline:10px}
+.danger,.danger svg{color:var(--bad)}
+dialog.wide{width:min(860px,calc(100vw - 32px))}
+.quoted{max-height:180px;overflow:auto;margin-bottom:14px;padding:12px 14px;border-radius:var(--radius);background:var(--tint);font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:50px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.setting-copy{display:grid;gap:1px;min-width:0;flex:1}
+.setting-copy strong{font-weight:450}
+.setting-copy small{font-size:12.5px}
+.segments,.tabs{display:flex;gap:4px;padding:4px;border-radius:calc(var(--radius) + 2px);background:var(--tint)}
+.segments button,.tabs button{flex:1;justify-content:center;white-space:nowrap;border-radius:var(--radius)}
+.segments [aria-pressed=true],.tabs [aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px #0003}
+.tabs{overflow-x:auto;flex:none}
+
+#notice{position:fixed;left:50%;top:62px;z-index:30;transform:translateX(-50%);max-width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:var(--radius);background:var(--ink);color:var(--base-bg);font-size:14px;box-shadow:var(--shadow-large)}
+dialog[open]~#notice{z-index:40}
+
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=off]) dialog[open]{animation:rise .2s cubic-bezier(.2,.8,.25,1)}
+  html:not([data-motion=off]) #notice:not([hidden]){animation:drop .22s cubic-bezier(.2,.9,.25,1.1)}
+  html:not([data-motion=off]) button{transition:background-color .12s,color .12s,box-shadow .12s}
+}
+@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.985)}}
+@keyframes drop{from{opacity:0;transform:translate(-50%,-10px)}}
+@keyframes spin{to{transform:rotate(1turn)}}
+[data-motion=off] *,[data-motion=off] *::before,[data-motion=off] *::after{animation:none!important;transition:none!important}
+@media(max-width:640px){
+  dialog.wide,dialog.wide.settings{width:100vw;height:100dvh;max-height:none;border:0;border-radius:0}
+}

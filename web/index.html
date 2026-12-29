@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark light">
+<title>Nomi</title>
+<link rel="icon" href="/images/white.png">
+<link rel="preload" href="/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/layout.css">
+<link rel="stylesheet" href="/css/chat.css">
+<link rel="stylesheet" href="/css/composer.css">
+<link rel="stylesheet" href="/css/voice.css">
+<link rel="stylesheet" href="/css/pages.css">
+<link rel="stylesheet" href="/css/models.css">
+<script type="module" blocking="render" src="/js/shared/start-look.js"></script>
+<script defer src="/vendor/lucide.js"></script>
+<script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#message">Skip to the message box</a>
+<aside id="sidebar" aria-label="Chats and pages">
+  <header>
+    <div id="banner"><canvas aria-hidden="true"></canvas><span class="mark"></span><span>Nomi</span></div>
+    <button id="collapse" class="icon-button" type="button" title="Close the sidebar (Ctrl B)" aria-label="Close the sidebar"><i data-lucide="panel-left"></i></button>
+  </header>
+  <nav class="side-links" aria-label="Pages">
+    <button id="fresh" type="button"><i data-lucide="square-pen"></i>New chat<kbd>Ctrl I</kbd></button>
+    <button id="search" type="button"><i data-lucide="search"></i>Search chats<kbd>Ctrl K</kbd></button>
+    <button id="library" type="button"><i data-lucide="library"></i>Library</button>
+    <button id="plugins" type="button"><i data-lucide="blocks"></i>Plugins</button>
+    <button id="desks" type="button"><i data-lucide="store"></i>Desks</button>
+  </nav>
+  <nav id="history" aria-label="Chats"></nav>
+  <footer>
+    <button id="wake" type="button" aria-pressed="false" hidden><span class="orb" aria-hidden="true"></span><span><strong></strong><small role="status"></small></span></button>
+    <button id="settings" type="button"><i data-lucide="settings"></i>Settings</button>
+  </footer>
+</aside>
+<div id="shade"></div>
+<main>
+  <header id="top">
+    <div>
+      <button id="expand" class="icon-button" type="button" title="Open the sidebar (Ctrl B)" aria-label="Open the sidebar" aria-controls="sidebar"><i data-lucide="panel-left"></i></button>
+      <button id="freshTop" class="icon-button" type="button" title="New chat (Ctrl I)" aria-label="New chat"><i data-lucide="square-pen"></i></button>
+      <button id="model" type="button"><span>Nomi</span><i data-lucide="chevron-down"></i></button>
+      <small id="status" role="status"></small>
+    </div>
+    <div id="modes" role="group" aria-label="What Nomi does" hidden>
+      <button type="button" data-mode="chat">Chat</button>
+      <button type="button" data-mode="desk"><span id="deskName">Desk</span></button>
+    </div>
+    <div>
+      <button id="trace" class="icon-button" type="button" title="How it was answered" aria-label="How it was answered" hidden><i data-lucide="route"></i></button>
+      <button id="temporary" class="icon-button" type="button" aria-label="Temporary chat"><i data-lucide="message-circle-dashed"></i></button>
+      <button id="more" class="icon-button" type="button" title="Options" aria-label="Options"><i data-lucide="ellipsis"></i></button>
+    </div>
+  </header>
+  <div id="offline" role="alert" hidden><span></span><button type="button">Check again</button></div>
+  <section id="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></section>
+  <div id="dock">
+    <button id="latest" class="icon-button" type="button" title="Go to the end" aria-label="Go to the end" hidden><i data-lucide="arrow-down"></i></button>
+    <div id="voiceScene" hidden><canvas aria-hidden="true"></canvas><span class="mark" aria-hidden="true"></span><div role="status"></div></div>
+    <div id="intro">
+      <div class="art" aria-hidden="true"><canvas id="wave"></canvas><span class="mark"></span></div>
+      <h1 id="greeting">What can I help with?</h1>
+      <p id="subtitle"></p>
+    </div>
+    <div id="setupCard" hidden></div>
+    <p id="caption" aria-live="off" hidden></p>
+    <div id="steps" class="chips" role="group" aria-label="Suggestions for your text" hidden></div>
+    <div id="composer">
+      <div id="slash" role="listbox" aria-label="Plugins" hidden></div>
+      <div id="attachment" hidden></div>
+      <div id="review" hidden></div>
+      <textarea id="message" rows="1" aria-label="Message"></textarea>
+      <div id="tools">
+        <button id="add" class="icon-button" type="button" title="Add a file, photo or recording" aria-label="Add a file, photo or recording"><i data-lucide="plus"></i></button>
+        <span></span>
+        <button id="quiet" class="icon-button" type="button" aria-label="Stop reading aloud" hidden><i data-lucide="volume-x"></i></button>
+        <button id="mic" class="icon-button" type="button" title="Dictate" aria-label="Dictate" aria-pressed="false"><i data-lucide="mic"></i></button>
+        <button id="action" type="button" aria-label="Start a voice chat"></button>
+      </div>
+    </div>
+    <div id="ideas" class="chips" role="group" aria-label="Ideas"></div>
+    <small id="metrics"></small>
+  </div>
+  <input id="file" type="file" hidden>
+</main>
+<p id="notice" role="status" hidden></p>
+<dialog aria-labelledby="dialogTitle"></dialog>
+</body>
+</html>
