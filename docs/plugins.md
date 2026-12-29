@@ -30,6 +30,6 @@ Plugins are kept in the browser you made them in.
 
 ## Why imported plugins are safe to open
 
-An imported plugin is text only. Nomi reads the four fields above, ignores everything else and never runs code from the file. It shows you the instruction before you add it. A plugin message goes to general chat, never to the print desk, so it cannot change a price, a rule or an order. A bad instruction can still make the model write a bad answer, so read it first.
+An imported plugin is text only. Nomi reads the four fields above, ignores everything else and never runs code from the file. It shows you the instruction before you add it. A plugin message goes to general chat, never to a desk, so it cannot change a price, a rule or an order. A bad instruction can still make the model write a bad answer, so read it first.
 
-The tools are part of Nomi, in [plugins.js](../public/plugins.js). The calculator has its own small parser and does not use `eval`.
+The tools are part of Nomi, in [plugins.js](../web/js/chat/plugins.js). The calculator has its own small parser and does not use `eval`.

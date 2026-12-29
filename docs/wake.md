@@ -1,64 +1,49 @@
 # Wake word
 
-Say **"Hey Jarvis"** and Nomi starts to listen. The wake word uses [openWakeWord](https://github.com/dscripka/openWakeWord), a pretrained model that runs on your own computer.
+Say the phrase, hear "Mhm?", and ask. Everything described here runs on your own computer.
 
-## In the page
+## Use it
 
-1. Click **Hey Jarvis** at the bottom of the sidebar and allow the microphone. It shows **Asleep**.
-2. Say "Hey Jarvis". When it shows **Awake**, ask a question. Follow-up questions need no name, and you can talk over an answer.
-3. Stay silent for about seven seconds, or say "That's all". Nomi goes back to sleep.
+1. Choose the phrase under **Settings**, then **Voice**.
+2. Click the phrase at the bottom of the sidebar and allow the microphone. It shows **Asleep**.
+3. Say the phrase. When Nomi answers, ask your question. Follow-up questions need no name, and you can talk over an answer.
+4. Stay silent for about seven seconds, or say "That's all". Nomi goes back to sleep.
 
-Click the button again, or press Escape while it sleeps, to close the microphone. The tab has to be visible.
+You can also ask in one breath with "Hey Nomi" or your own phrase: "Hey Nomi, what time do you open?"
 
-While Nomi sleeps, each 80 ms of sound is scored inside the page and dropped. Two scores in a row above 0.5 wake it. The score must then fall, and eight seconds must pass, before it can wake again. Setup downloads the three models, about 4 MB. If the button is missing, run `node campus/models.mjs` and restart Nomi.
+Click the button again, or press Escape while Nomi sleeps, to close the microphone. The tab has to be visible.
 
-Nomi's older **Hey Nomi** control is in Settings. It uses a speech pack built into Chrome.
+## Two ways to listen
 
-## The separate Python listener
+| | "Hey Jarvis" | "Hey Nomi" and your own phrase |
+|---|---|---|
+| Recognized by | [openWakeWord](https://github.com/dscripka/openWakeWord), trained for this phrase | Whisper Tiny, which reads each short remark |
+| Before that | Nothing. It scores every 80 ms of sound | Silero waits for a voice and a pause of 0.4 seconds |
+| Work for the computer | About 3 ms for each 80 ms of sound | Nothing while it is quiet, about 0.3 seconds after each remark |
+| Mistakes | Very few | More, because it depends on how a name is written |
 
-The same models can also run outside the browser. This is optional. In **Models**, then **Voice**, turn on **Use the separate wake companion**. Use one listener at a time.
+Whisper writes names the way they sound. "Hey Nomi" may become "Hey, Naomi" or "Hey know me". Nomi therefore compares sounds and not letters, in [phrase.js](../web/js/voice/phrase.js). That is also why "Hey Naomi" wakes it.
 
-### Set up once
+In a test with four computer voices and light noise, Nomi heard "Hey Nomi" 22 of 24 times, "Hey Luna" 16 of 16 and "Okay computer" 8 of 8. Of 48 other sentences, only the four that began with "Hey Naomi" woke it.
 
-Use Windows x64 with Python 3.12. If it is missing, run `winget install Python.Python.3.12` and open a new terminal. From the Nomi folder, run these PowerShell commands after the normal Nomi setup. Internet access is needed for the packages and three ONNX files.
+## Choose a good phrase
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe optional/wake.py --download
-```
+- Two to four words, starting with "Hey" or "Okay"
+- A name with at least two syllables and clear consonants. "Hey Luna" works better than "Hey Bo"
+- Nothing that people around you say anyway
 
-If an existing `.venv` reports **No Python at**, it was created with a Python that is no longer there. Run `python -m venv --upgrade .venv` to repair it.
+Nomi explains what is wrong when a phrase is too short.
 
-The download command checks each model’s digest and runs inference on silence. Use `--check` to repeat the check offline. Both commands leave the microphone closed. The models live in `optional/models/` and stay outside the repository.
+## The "Mhm"
 
-### Demonstrate a turn
+It is a recording, not a computer voice. A speech model reads "Mhm" as three letters, so Nomi never sends it one. The four recordings are in `web/sounds/`, and the [README](../README.md#credits-and-licenses) names the people. **A different one each time** never repeats the same recording twice in a row.
 
-1. Start Nomi and use a local model, not a cloud one. In **Models**, then **Voice**, choose an English listener that is on this computer. Test the microphone once and allow browser access.
-2. At the bottom of the same tab, turn on **Use the separate wake companion**, then close **Models**. This permission lasts only in this tab.
-3. In PowerShell, run `.\.venv\Scripts\python.exe optional/wake.py --listen`. If the chat address uses a different port, add `--port` followed by that number. The default is 13219.
-4. Return to the focused chat with an empty draft. Say **“Hey Jarvis”**. Once **Listening** appears, ask **“What do I need to collect my order?”** and pause. Check the transcript, guide citation and spoken answer. The chat returns to standby automatically.
-5. Try unrelated speech. It should leave the draft unchanged. After eight seconds, repeat the wake phrase and ask **“Check order 1042.”** Verify the pickup reference.
+To add your own, save a mono WAV of under one second as `web/sounds/mhm-<name>.wav` and add the name to [greeting.js](../web/js/voice/greeting.js).
 
-**Stop both listeners when finished.** Escape in the browser disarms the tab. Press Ctrl+C in the PowerShell listener to release the companion microphone. Closing a browser tab alone leaves the companion running while the server is active.
+## Privacy
 
-### What the microphone sends
+Until the phrase is heard, sound is checked in short pieces and dropped. Nothing is saved or shown. With "Hey Nomi", remarks of up to nine seconds go to Whisper on this computer, and the text is dropped after the check.
 
-The Python process scores 80 ms frames of 16 kHz mono sound in memory. Two consecutive predictions at or above 0.5 send one `wake` event to Nomi’s loopback WebSocket. No audio leaves that process. After a trigger, the score must drop below half the threshold and eight seconds must pass before another trigger. The browser ignores triggers while speaking, busy, unfocused or holding a draft.
+## License
 
-For each accepted trigger, the browser opens its own microphone, ends the turn after about 0.9 seconds of silence and sends PCM to local Whisper. Ordinary chats can save text in local history. Choose temporary chat for a rehearsal. Nearby voices and speaker echo can cause false activations. Use a headset and fictional questions.
-
-If detection is unreliable, try `--threshold 0.65` to reject more background sound, or `--threshold 0.4` for a quieter speaker. Run `.\.venv\Scripts\python.exe -m sounddevice` to list devices and set `--device 3` with your input index.
-
-### Repeat the checks
-
-The first command uses simulated scores. The second runs the same suite plus real ONNX inference against two positive Kokoro recordings and a negative print question. These checks use no microphone, browser or cloud service. The optional audio test also requires the installed campus models and Node.js.
-
-```powershell
-python -m unittest discover -s optional -v
-$env:NOMI_TEST_WAKE_AUDIO = '1'
-.\.venv\Scripts\python.exe -m unittest discover -s optional -v
-Remove-Item Env:\NOMI_TEST_WAKE_AUDIO
-```
-
-The [openWakeWord project](https://pypi.org/project/openwakeword/0.6.0/) distributes its code under Apache 2.0 and its pretrained models under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The noncommercial restriction matters when adapting this classroom demonstration. See the [upstream microphone example](https://github.com/dscripka/openWakeWord/blob/main/examples/detect_from_microphone.py) and [model release](https://github.com/dscripka/openWakeWord/releases/tag/v0.5.1).
+The code of openWakeWord is under Apache 2.0. Its pretrained models are under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), so "Hey Jarvis" is for noncommercial use only. The other phrases do not use these models.

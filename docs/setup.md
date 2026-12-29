@@ -17,12 +17,11 @@ Clone to a short path such as `C:\Nomi`, because n8n installs a deep folder tree
 |---|---|
 | `Setup-Nomi.cmd` | Installs locked packages, downloads speech and embedding models, imports the n8n workflow and runs the tests |
 | `npm start` | Opens Nomi with saved chats |
-| `npm run present` | Opens the print desk with a temporary database, for demos |
-| `npm run laptop` | The same demo, shown on your laptop through Tailscale. See [Present from a laptop](laptop.md) |
+| `npm run present` | Opens Nomi with a temporary database, for demos. Nothing is saved |
+| `npm run laptop` | The same, shown on your laptop through Tailscale. See [Use Nomi from a laptop](laptop.md) |
 | `npm test` | Runs the unit and integration tests |
-| `npm run evaluate` | Scores the live system. Add `-- --held-out` for the second question set. Close Nomi first |
-| `npm run workflow` | Rebuilds `campus/workflow.json` after a change to the rules or the build script |
-| `npm run hybrid` | A chat page that uses Gemini only, without Ollama or saved chats |
+| `npm run evaluate` | Scores the café desk on the running system. Add `-- --desk=print` for the print desk. Close Nomi first |
+| `npm run workflow` | Rebuilds `src/workflow/workflow.json` after a change to the rules or the build script |
 | `npm run check:release` | Looks for secrets and private files in the staged Git files |
 
 Press Enter in the console to stop Nomi. If PowerShell refuses to run `npm`, type `npm.cmd` instead.
@@ -38,7 +37,7 @@ Click the model name at the top left to open **Models**.
 | Voice | Pick a listener and a voice, play samples and download French or Arabic |
 | API keys | Connect Gemini, OpenAI, Groq or OpenRouter |
 
-Models without tool support still chat, but they cannot answer print desk questions with tools. The page marks them.
+Models without tool support still chat, but they cannot use the tools of a desk. The page marks them.
 
 If Nomi keeps its models in its own folder, models in Ollama's usual folder are listed too. Nomi opens them only when you choose one, and never changes or deletes them.
 
@@ -55,15 +54,15 @@ Copy [.env.example](../.env.example) to `.env`. Every value is optional.
 | `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Off. You can also paste a key in the app |
 | `GEMINI_MODEL` | The Gemini model that is selected first |
 
-The chat model must support tool calling. Check with `ollama show <name>`.
+The model of a desk must support tool calling. Check with `ollama show <name>`.
 
-More voices and languages are optional. Download them under **Models**, then **Voice**, or run `node campus/models.mjs --multilingual` for French and Arabic, or add `--turbo` for the larger Whisper model.
+More voices and languages are optional. Download them under **Models**, then **Voice**, or run `node src/speech/packs.mjs --multilingual` for French and Arabic, or add `--turbo` for the larger Whisper model.
 
 ## Open the workflow in n8n
 
-While Nomi runs, open `http://127.0.0.1:5689/workflow/NomiCampusDesk01`. The first visit asks you to create a local owner account, which stays on your computer. **Executions** shows each node's input and output for recent questions.
+While Nomi runs, open `http://127.0.0.1:5689/workflow/NomiDesk01`. The first visit asks you to create a local owner account, which stays on your computer. **Executions** shows each node's input and output for recent questions.
 
-To use the workflow in another n8n, import [campus/workflow.json](../campus/workflow.json) and create an Ollama credential with the base URL `http://127.0.0.1:13221/llm`. Nomi must be running, because the tools and retrieval live there.
+To use the workflow in another n8n, import [workflow.json](../src/workflow/workflow.json) and create an Ollama credential with the base URL `http://127.0.0.1:13221/llm`. Nomi must be running, because the tools and retrieval live there.
 
 ## Use an API key
 
@@ -83,19 +82,29 @@ This path was tested from the page to the answer with a simulated provider, and 
 | Data | Where it goes |
 |---|---|
 | Photos | Local models only, never a cloud provider. Saved with the chat in `data/` until you delete it. Turn off **Keep the photos I send** in the Library to stop that |
+| Your desks | `data/desks/` |
+| Theme and voice settings | The browser |
 | Audio | Local models only, unless you turn on cloud listening for a tab. Never saved in a chat |
 | API keys | Memory only, or encrypted in `data/keys.json` if you choose to remember them |
-| Saved chats | An unencrypted SQLite file in `data/`. Temporary chats are not saved. The **Library** shows everything in it and can export or delete it |
+| Saved chats and memories | An unencrypted SQLite file in `data/`. Temporary chats are not saved. The **Library** shows everything in it and can export or delete it |
 | Staff tickets | `data/tickets.json`, or memory only in presentation mode |
-| n8n runs | The last 50, for up to 24 hours, in `campus/.runtime/`. They include any attached photo |
+| n8n runs | The last 50, for up to 24 hours, in `data/n8n/`. They include any attached photo |
+| Files you attach | Read inside the page. Their text is saved with the chat |
 | Allowed cloud questions | The question, guide passages, tool results and up to four recent desk turns go to the provider you chose |
 
 The filter that blocks sensitive words in cloud questions is incomplete. Use fictional information only.
 
-## Extras
+## If something goes wrong
 
-These came from earlier versions and are not needed for the print desk.
+| What you see | What to do |
+|---|---|
+| "Another Nomi is open" | Choose to close it, or press Enter in its window |
+| The model does not fit | Open **Models** and pick a smaller setup. Close games and other programs that use the graphics card |
+| No wake word button | Run `Setup-Nomi.cmd` again. The microphone also has to be allowed for this page |
+| Nomi interrupts itself | Use headphones, or turn off **Let me interrupt** under **Settings**, **Voice** |
+| The desk answers after half a minute | n8n stopped and Nomi restarted it. The next answers are quick again |
+| Everything looks wrong after a theme | **Settings**, **Appearance**, **Reset** |
 
-- [Python wake word listener](wake.md#the-separate-python-listener): the same "Hey Jarvis" outside the browser.
-- [extras/](../extras): use a desktop's GPU from a laptop over a private connection, or chat through Telegram.
-- [desktop/](../desktop): build a small Windows launcher with a tray icon.
+## Windows launcher
+
+Run `desktop\Install Desktop Shortcut.cmd` to build a small program with a tray icon that starts Nomi without a console window. It is optional.

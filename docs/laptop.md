@@ -1,4 +1,4 @@
-# Present from a laptop
+# Use Nomi from a laptop
 
 Nomi can stay on your desktop computer while you show it on a laptop. The laptop only needs a browser: its microphone and speakers are used, and the models, n8n and files stay on the desktop. [Tailscale](https://tailscale.com/download) connects the two over an encrypted private link.
 
@@ -9,7 +9,7 @@ Nomi can stay on your desktop computer while you show it on a laptop. The laptop
 
 ## Every time
 
-1. On the desktop, run `npm run laptop`, or open `extras\Present on Laptop.cmd`.
+1. On the desktop, run `npm run laptop`.
 2. If Nomi is already open in another window, press Enter to close that one.
 3. Wait for the address, such as `https://your-pc.your-network.ts.net`.
 4. On the laptop, open that address in Chrome or Edge and allow the microphone.
@@ -20,6 +20,6 @@ The desktop has to stay on, awake and online. Both computers need internet, but 
 
 ## Who can open it
 
-Only devices signed in to your own Tailscale account. A small checkpoint in [laptop-share.mjs](../remote/laptop-share.mjs) reads the account that Tailscale confirms for each request, and refuses other accounts, public Funnel traffic and requests from other websites. The n8n webhook is not shared. Nothing is opened to the internet or the local network.
+Only devices signed in to your own Tailscale account. A small checkpoint in [laptop.mjs](../src/launcher/laptop.mjs) reads the account that Tailscale confirms for each request, and refuses other accounts, public Funnel traffic and requests from other websites. The n8n webhook is not shared. Nothing is opened to the internet or the local network.
 
 The certificate puts the name of your desktop in a public certificate list. The page itself stays private.
