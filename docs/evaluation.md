@@ -106,7 +106,7 @@ Checked in the browser on 28 December: starting without Ollama or a model, downl
 
 ## Automated tests
 
-`npm test` runs 184 tests for the rules, tools, desks, workflow, server, privacy, models, voice and page. All pass, also in a fresh clone, where one test is skipped until the n8n engine is installed.
+`npm test` runs 186 tests for the rules, tools, desks, workflow, server, privacy, models, voice and page. All pass, also in a fresh clone, where one test is skipped until the n8n engine is installed.
 
 ## Not tested
 

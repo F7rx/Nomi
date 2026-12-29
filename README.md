@@ -32,7 +32,7 @@ No account or API key is needed. If you prefer a cloud model, bring your own key
 | **Chat** | Highlighted code with copy, wrap, download and a safe HTML preview. Tables that export to CSV. It recognizes code, errors, tables, emails and documents that you paste or drop, and offers fitting next steps |
 | **Voice** | Works like a phone call: talk, listen, interrupt. Wake it with "Hey Jarvis", "Hey Nomi" or a phrase of your own |
 | **Desks** | Answers prices, orders, opening hours and questions for a small business. Edit everything in the app |
-| **Your style** | Themes, colours, background, opacity, blur, fonts, text size, spacing and corners |
+| **Your style** | Themes, colours, background, opacity, blur, fonts, text size, spacing and corners. A switch for every animation, with speed |
 | **Your data** | Chats, pictures and memories stay in one folder on your computer. The Library lists all of it |
 
 ## Quick start
@@ -76,6 +76,8 @@ A desk is a small business that Nomi answers for. Two examples are included: a c
 ## Make it look like yours
 
 Black and white is the default. Everything under **Settings**, then **Appearance** applies at once, and a look can be saved as a file and shared.
+
+**Animations** has its own page. Set the speed, change the strength, size, distance and colour of the moving dots, and switch each effect on or off. **Calm** keeps the quiet ones and **Still** stops all of them.
 
 <p align="center"><img src="docs/images/themes.jpg" alt="Four looks: light, ocean, forest and sunset" width="100%"></p>
 

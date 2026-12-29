@@ -14,7 +14,8 @@
 | Chat and desk are two clear modes | People could not tell when an answer came from the guides | Guessing from the question |
 | "Hey Nomi" and own phrases through Whisper | No training is needed, and a phrase can be changed in a second | Training a model for each phrase |
 | A recorded "Mhm" from real people | The speech model read it letter by letter: "em, aitch, em" | Other spellings such as "mm-hmm" |
-| Known sizes: 260 px sidebar, 768 px conversation, 16 px text with 28 px lines | A page that looks familiar needs no explanation | Our own proportions |
+| ChatGPT's text size and answer layout: 16 px text with 28 px lines, 768 px wide | Long answers are easy to read | Our own sizes |
+| The black page with moving dots stays, and every animation has a switch | It is what makes Nomi recognizable. Who finds it too much can slow it down or stop it | A plain page that looks like every other chat app |
 | Every colour is a variable | One file decides the look, and a theme is only a few values | Separate style sheets for each theme |
 | Typed questions are answered silently, spoken ones aloud | Reading code aloud helps nobody | Always reading aloud |
 | Removed: calendar, flashcards, focus timer, guided tests, a second wake word system in Python | They belonged to a school project and made the page hard to learn | Keeping every feature |
@@ -27,6 +28,7 @@ The folder layout follows two ideas from other projects. [Folder-Structure-Conve
 - "I would like a sandwich" was priced as a cheese sandwich. The café has two kinds, so the tool now asks which one.
 - "Two large lattes" at the print desk led to a question about ink, because the price list had only one item. The tool now says that lattes are not on the list.
 - Nomi opened a ticket that nobody had agreed to. The tool now refuses without a request or a yes. The first version of that rule also stopped complaints and allergy questions from reaching the staff, and the evaluation caught it.
+- The first redesign copied too much. It took the quiet grey page along with the text size, and Nomi lost its own look. The original page came back the same day, and only the answers kept the new form.
 - "Hey, not me" woke "Hey Nomi". The comparison is now a little stricter.
 
 ## Checked
